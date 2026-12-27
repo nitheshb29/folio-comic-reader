@@ -1,0 +1,70 @@
+<div align="center">
+  <img src="public/192.png" width="96" height="96" alt="Folio icon">
+  <h1>Folio</h1>
+  <p><strong>Your comics, from Windows to iPhone.</strong></p>
+  <p>An offline comic reader for your own CBZ, CBR, and PDF files, with guided panel reading and optional device pairing.</p>
+  <p><a href="https://folio-comic-reader.pages.dev/"><strong>Open Folio in your browser</strong></a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+  <p>Free web beta · Apache-2.0</p>
+</div>
+
+## Read your comics
+
+1. **Open Folio and import a comic.** Choose your own DRM-free CBZ, CBR, or PDF. On iPhone, open in Safari and use **Share → Add to Home Screen** to install the web app. On Windows, open in Edge and use the browser's install option if you want a separate window.
+2. **Read at your pace.** Browse by full page or select **Guided** to move through panels one at a time. Use the reader arrows, swipe, or use your keyboard. Choose a left-to-right or right-to-left reading direction.
+3. **Take your shelf offline.** Let the web app finish preparing its offline files. Your imported books and saved pages are stored in that browser profile. Open a book from the shelf to return to your saved page.
+4. **Pick up on a second device.** Open **Pair devices** in Folio on both devices and confirm the matching code. Keep both apps open, preferably on the same Wi-Fi, while they copy missing books directly between devices. Once paired, the two devices can exchange saved page numbers when online.
+
+## Features
+
+| Feature | How it works |
+| --- | --- |
+| **Guided reading** | Moves the view panel by panel. Detection runs on your device and can use speech balloons to expand a panel crop. Switch to **Full page** at any time. |
+| **Page controls** | Jump from the page counter, pinch or use the zoom buttons, drag to pan, and select **Fit** to reset. On desktop, arrow keys navigate and **+**, **−**, and **0** control zoom. |
+| **Offline library** | Stores imported files using browser storage and restores your last saved page. Keep your original files. Clearing site data or browser storage eviction can remove local books and progress. |
+| **Optional pairing** | Copies missing books directly between two devices and syncs encrypted page positions through the Folio service. Pairing works without email signup. |
+
+### Beta limits
+
+- The first guided session can download about 10 MB of model weights from Hugging Face. Folio caches them for offline use and can fall back to gutter detection. Pages that Folio cannot confidently sequence stay in full-page view.
+- Pairing supports two devices. Interrupted copies restart on reconnect, and deleting a book on one device can cause it to be copied back. Sync shares the page number across devices. Direct transfer has no relay fallback.
+- Current import limits are 256 MiB for CBR, 2 GiB for CBZ, and 1 GiB for PDF. Actual capacity also depends on available browser storage.
+
+See [data and privacy](PRIVACY.md) for browser storage, model downloads, and pairing.
+
+## Run from source
+
+Use Node.js 24 with npm.
+
+```sh
+npm ci
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open **http://127.0.0.1:4173**. Reuse the same browser profile, host, and port to see the same library. Use `npm run dev` for frontend changes. The production preview is the one to use for checking the offline cache.
+
+### Run pairing locally
+
+Pairing uses a Cloudflare Pages Function with a D1 database. For a fresh clone, copy `wrangler.example.jsonc` to `wrangler.jsonc`. The example database ID is for local emulation. Keep any deployment-specific Wrangler file in your local checkout.
+
+```sh
+npm run build
+npx wrangler d1 execute DB --local --file=schema.sql
+npx wrangler pages dev dist
+```
+
+Open **http://localhost:8788** to use the local reader and pairing API. See the [test guide](CONTRIBUTING.md#tests) for automated checks.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/` | Reader, library, guided mode, and sync client |
+| `functions/api/sync.js` and `schema.sql` | Pairing and progress endpoint with its D1 schema |
+| `assets.mjs` and `cache.mjs` | Decoder setup, distribution notices, and offline cache generation |
+| `tests/` | Browser and pairing tests using generated comics |
+| [`docs/adr/`](docs/adr/) | Project decisions about offline reading, sync, and licensing |
+
+## License
+
+Folio's original reader and sync source are licensed under the [Apache License 2.0](LICENSE). Dependencies, fonts, decoders, and model weights are covered by their respective upstream licenses. See [third-party notices](THIRD_PARTY_NOTICES.md) for component sources and the notices included in built copies.

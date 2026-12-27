@@ -1,0 +1,37 @@
+{
+  "name": "folio-reader",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "test": "node tests/offline.mjs",
+    "test:guided": "node tests/guided.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node cache.mjs",
+    "preview": "vite preview",
+    "prebuild": "node assets.mjs",
+    "predev": "node assets.mjs"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@zip.js/zip.js": "^2.29.0",
+    "hash-wasm": "^4.13.0",
+    "idb": "^8.0.4",
+    "jsqr": "^1.4.0",
+    "libarchive.js": "^2.0.2",
+    "lucide": "^1.96.0",
+    "onnxruntime-web": "1.31.1",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/qrcode": "^1.5.6",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
