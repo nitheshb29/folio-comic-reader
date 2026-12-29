@@ -1,6 +1,8 @@
 import "./style.css";
 import { initPair, announce } from "./pair";
 import { initProgress, schedule, syncPages } from "./progress";
+import { App } from "@capacitor/app";
+import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { isAndroidApp } from "./platform";
 import {
   createIcons,
@@ -227,6 +229,7 @@ async function read(book: Book) {
     libraryScroll = window.scrollY;
     $("library").hidden = true;
     $("reader").hidden = false;
+    syncSystemBars(true);
     $("back").focus({ preventScroll: true });
     await show(book.index);
   } catch (e) {
@@ -522,6 +525,7 @@ async function closeReader() {
     busy = false;
     $("reader").hidden = true;
     $("library").hidden = false;
+    syncSystemBars(false);
     window.scrollTo(0, libraryScroll);
     $("shelf")
       .querySelector<HTMLElement>(`[data-book="${CSS.escape(bookId)}"]`)
@@ -754,5 +758,34 @@ stage.addEventListener("gesturechange", (event) => {
   }
 });
 
+function syncSystemBars(readerOpen: boolean) {
+  if (!isAndroidApp) return;
+  void SystemBars.setStyle({
+    style: readerOpen ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
+  }).catch(() => {});
+}
+function topDialog(): HTMLDialogElement | undefined {
+  const focused =
+    document.activeElement?.closest<HTMLDialogElement>("dialog[open]");
+  if (focused) return focused;
+  const open = document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+  return open[open.length - 1];
+}
 initPair(refresh);
 initProgress(refresh, () => active);
+if (isAndroidApp) {
+  syncSystemBars(false);
+  void App.addListener("backButton", ({ canGoBack }) => {
+    const open = topDialog();
+    if (open) {
+      open.close();
+      return;
+    }
+    if (active || !$("reader").hidden) {
+      void closeReader();
+      return;
+    }
+    if (canGoBack) window.history.back();
+    else void App.minimizeApp();
+  }).catch(() => {});
+}

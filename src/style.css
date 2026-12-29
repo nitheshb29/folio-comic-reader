@@ -12,6 +12,7 @@ body {
   font:
     500 16px "Manrope Variable",
     sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
 button,
 input {
@@ -61,9 +62,11 @@ strong {
   justify-content: space-between;
 }
 header {
-  height: 80px;
+  height: calc(80px + env(safe-area-inset-top));
   border-bottom: 1px solid #dedce4;
-  padding: 0 max(5%, (100% - 1160px)/2);
+  padding: env(safe-area-inset-top)
+    max(5%, (100% - 1160px)/2, env(safe-area-inset-right)) 0
+    max(5%, (100% - 1160px)/2, env(safe-area-inset-left));
 }
 strong {
   font-size: 27px;
@@ -73,7 +76,9 @@ strong {
 }
 section {
   width: min(90%, 1160px);
-  margin: clamp(32px, 6vh, 70px) auto;
+  margin: clamp(32px, 6vh, 70px) auto
+    calc(clamp(32px, 6vh, 70px) + env(safe-area-inset-bottom));
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 h1,
 h2 {
@@ -377,7 +382,8 @@ article span {
 dialog {
   border: none;
   border-radius: 20px;
-  color: inherit;
+  background: #fff;
+  color: #201d39;
   padding: 28px;
   width: min(90%, 440px);
   overflow-wrap: anywhere;
@@ -387,7 +393,7 @@ dialog::backdrop {
 }
 #notice {
   position: fixed;
-  bottom: 12%;
+  bottom: max(12%, calc(env(safe-area-inset-bottom) + 12px));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -400,7 +406,7 @@ dialog::backdrop {
 }
 @media (max-width: 500px) {
   header {
-    height: 66px;
+    height: calc(66px + env(safe-area-inset-top));
   }
   .primary {
     padding: 0 12px;

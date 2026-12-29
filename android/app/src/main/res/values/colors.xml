@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="folio_brand">#4234D6</color>
+    <color name="folio_brand_dark">#3828B9</color>
+    <color name="folio_accent">#4937DB</color>
+    <color name="folio_background">#FAF9F6</color>
+    <color name="folio_ink">#201D39</color>
+    <color name="folio_reader_bg">#101015</color>
+    <color name="folio_reader_bar">#1D1D25</color>
+
+    <!-- Override Capacitor default theme colors -->
+    <color name="colorPrimary">@color/folio_brand</color>
+    <color name="colorPrimaryDark">@color/folio_brand_dark</color>
+    <color name="colorAccent">@color/folio_accent</color>
+</resources>
