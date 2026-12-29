@@ -15,7 +15,10 @@ let retryAfter = 0;
 
 async function openModel() {
   // Keep the opt-in download across app updates, independently of the shell.
-  const cache = await caches.open("folio.models").catch(() => undefined);
+  const cache =
+    typeof caches === "undefined"
+      ? undefined
+      : await caches.open("folio.models").catch(() => undefined);
   const cached = await cache?.match(MODEL_URL).catch(() => undefined);
   const response =
     cached ??
