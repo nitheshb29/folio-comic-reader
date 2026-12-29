@@ -1,6 +1,7 @@
 import "./style.css";
 import { initPair, announce } from "./pair";
 import { initProgress, schedule, syncPages } from "./progress";
+import { isAndroidApp } from "./platform";
 import {
   createIcons,
   Plus,
@@ -61,7 +62,9 @@ function promptUser(title: string, message: string, action?: () => void) {
 $("help").onclick = () =>
   promptUser(
     "Reading offline",
-    "On iPhone, open this site in Safari and use Share → Add to Home Screen. Launch it there before importing. Wait for offline setup to finish. Keep the originals in case the browser clears its storage. Use Pair devices for direct file transfer and encrypted progress sync.",
+    isAndroidApp
+      ? "Folio is ready to read offline. Import comics from Files and keep your originals. Use Pair devices for direct file transfer and encrypted progress sync."
+      : "On iPhone, open this site in Safari and use Share → Add to Home Screen. Launch it there before importing. Wait for offline setup to finish. Keep the originals in case the browser clears its storage. Use Pair devices for direct file transfer and encrypted progress sync.",
   );
 const notice = $("notice");
 let timer = 0;
@@ -80,7 +83,9 @@ function error(e: unknown) {
 $("build").textContent = compatibilityMode
   ? `Folio ${buildVersion} · Compatibility mode`
   : `Folio ${buildVersion}`;
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (isAndroidApp) {
+  $("offline").textContent = "Reader ready offline";
+} else if (import.meta.env.PROD && "serviceWorker" in navigator) {
   $("offline").textContent = "Preparing offline reading…";
   navigator.serviceWorker
     .register("/sw.js")
