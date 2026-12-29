@@ -30,13 +30,13 @@ function resolveAndroidSyncUrl(): string {
 }
 
 async function postSync(
-  payload: string,
+  payload: { key: string; kind: "signal" | "page"; body?: string; rev?: number },
 ): Promise<{ rev: number; body?: string }> {
   if (!isAndroidApp) {
     const res = await fetch("/api/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: payload,
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok)
@@ -110,7 +110,7 @@ export async function mailbox(
     );
     body = btoa(String.fromCharCode(...iv, ...new Uint8Array(bytes)));
   }
-  const result = await postSync(JSON.stringify({ key, kind, body, rev }));
+  const result = await postSync({ key, kind, body, rev });
   if (!result.body) return { rev: Number(result.rev), value: "" };
   const bytes = Uint8Array.from(atob(result.body), (c) => c.charCodeAt(0));
   return {

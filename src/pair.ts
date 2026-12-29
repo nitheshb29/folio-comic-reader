@@ -221,21 +221,37 @@ function connect(pair: Pair) {
 export function initPair(update: () => Promise<void>) {
   refresh = update;
   reset();
-  el("sync").onclick = async () => {
-    panel.showModal();
-    if (!isAndroidApp) return;
-    const permission = await androidPairing
+  let nearbyRequest: Promise<void> | undefined;
+  const requestNearby = () =>
+    (nearbyRequest ??= androidPairing
       .requestLocalNetwork()
-      .catch(() => ({ granted: false }));
-    el("pair-network-help").hidden = permission.granted;
+      .catch(() => ({ granted: false }))
+      .then(({ granted }) => {
+        el("pair-network-help").hidden = granted;
+      }));
+  const connectFromDialog = (pair: Pair) => {
+    if (!isAndroidApp) {
+      connect(pair);
+      return;
+    }
+    const run = epoch;
+    const permission = requestNearby();
+    void permission.then(() => {
+      if (panel.open && run === epoch && nearbyRequest === permission) connect(pair);
+    });
+  };
+  el("sync").onclick = () => {
+    panel.showModal();
+    if (isAndroidApp) void requestNearby();
   };
   el("dismiss").onclick = () => panel.close();
   panel.onclose = () => {
+    nearbyRequest = undefined;
     if (!saved) reset();
   };
-  el("host").onclick = () => connect({ secret: random(), host: true });
+  el("host").onclick = () => connectFromDialog({ secret: random(), host: true });
   el("retry").onclick = () => {
-    if (saved) connect(saved);
+    if (saved) connectFromDialog(saved);
   };
   el("unlink").onclick = () => {
     if (confirm("Stop syncing on this device? Local books will stay here.")) {
@@ -260,11 +276,16 @@ export function initPair(update: () => Promise<void>) {
       return false;
     }
     el<HTMLInputElement>("code").value = "";
-    connect({ secret, host: false });
+    connectFromDialog({ secret, host: false });
     return true;
   };
   el("join").onclick = () => join(el<HTMLInputElement>("code").value.trim());
   el("scan").onclick = async () => {
+    if (isAndroidApp) {
+      const permission = requestNearby();
+      await permission;
+      if (!panel.open || nearbyRequest !== permission) return;
+    }
     reset();
     scanning = true;
     const run = epoch;

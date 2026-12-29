@@ -38,6 +38,6 @@ $env:FOLIO_ANDROID_CDP = 'http://127.0.0.1:9236'
 node tests/android-parity.mjs
 ```
 
-Use a dedicated local pairing database for tests. See [the pairing test guide](../CONTRIBUTING.md#tests) for the web suite and fixtures.
+Use a dedicated local pairing database for tests. See [the pairing test guide](../CONTRIBUTING.md#tests) for the web suite and fixtures. With `TEST_URL` set to an isolated loopback server, `node tests/android-bridge.mjs` checks the mock native bridge and a real pairing round trip against local D1.
 
-For an emulator attached to a local pairing server, set `VITE_FOLIO_ANDROID_SYNC_URL` to a staging endpoint such as `http://10.0.2.2:8794/api/sync` and run `npx vite build --mode android-test`, `node cache.mjs`, and `npx cap sync android` before assembling a debug APK. On Android 17, grant Nearby devices when opening **Pair devices** to reach devices on the local network. Use `npm run android:sync` for release builds so the app uses the hosted Folio sync service.
+For an emulator attached to a local pairing server, set `VITE_FOLIO_ANDROID_SYNC_URL` to a staging endpoint such as `http://10.0.2.2:8794/api/sync` and run `node assets.mjs`, `npx vite build --mode android-test`, `node cache.mjs`, and `npx cap sync android` before assembling a debug APK. On Android 17, grant Nearby devices when opening **Pair devices** to reach devices on the local network. Use `npm run android:sync` for release builds so the app uses the hosted Folio sync service.

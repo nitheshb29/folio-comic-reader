@@ -52,7 +52,13 @@ public class FolioPairingPlugin extends Plugin {
             extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
             clip.getDescription().setExtras(extras);
         }
-        clipboard.setPrimaryClip(clip);
-        call.resolve();
+        getActivity().runOnUiThread(() -> {
+            try {
+                clipboard.setPrimaryClip(clip);
+                call.resolve();
+            } catch (RuntimeException error) {
+                call.reject("Clipboard unavailable", error);
+            }
+        });
     }
 }
