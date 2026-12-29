@@ -247,10 +247,11 @@ export function initPair(update: () => Promise<void>) {
   const join = (secret: string) => {
     if (!/^[a-f0-9]{48}$/.test(secret)) {
       report("Check the pairing code and try again.");
-      return;
+      return false;
     }
     el<HTMLInputElement>("code").value = "";
     connect({ secret, host: false });
+    return true;
   };
   el("join").onclick = () => join(el<HTMLInputElement>("code").value.trim());
   el("scan").onclick = async () => {
@@ -283,17 +284,26 @@ export function initPair(update: () => Promise<void>) {
             canvas.width,
             canvas.height,
           );
-          if (code) {
-            join(code.data);
+          if (code && join(code.data.trim())) {
             return;
           }
         }
         await delay(180);
       }
-    } catch {
+    } catch (err) {
       if (epoch === run) {
         reset();
-        report("Camera unavailable. Paste the pairing code instead.");
+        const denied =
+          err instanceof DOMException &&
+          (err.name === "NotAllowedError" ||
+            err.name === "PermissionDeniedError");
+        report(
+          denied
+            ? "Camera permission denied. Paste the pairing code instead."
+            : "Camera unavailable. Paste the pairing code instead.",
+        );
+        const details = el("setup").querySelector("details");
+        if (details) details.open = true;
       }
     }
   };
