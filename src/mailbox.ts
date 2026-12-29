@@ -3,18 +3,16 @@ import { isAndroidApp } from "./platform";
 
 const enc = new TextEncoder();
 const REQUEST_TIMEOUT_MS = 10000;
-export const DEFAULT_ANDROID_SYNC_URL =
+const DEFAULT_ANDROID_SYNC_URL =
   "https://folio-comic-reader.pages.dev/api/sync";
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "10.0.2.2", "[::1]"]);
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "10.0.2.2"]);
 
-export function resolveAndroidSyncUrl(
-  rawOverride: string | undefined = import.meta.env
-    .VITE_FOLIO_ANDROID_SYNC_URL,
-  allowLoopbackHttp: boolean = import.meta.env.MODE !== "production",
-): string {
-  const trimmed = rawOverride?.trim();
-  if (!trimmed) return DEFAULT_ANDROID_SYNC_URL;
-  const url = new URL(trimmed);
+function resolveAndroidSyncUrl(): string {
+  const override = import.meta.env.VITE_FOLIO_ANDROID_SYNC_URL?.trim();
+  if (import.meta.env.MODE !== "android-test" || !override) {
+    return DEFAULT_ANDROID_SYNC_URL;
+  }
+  const url = new URL(override);
   if (
     url.pathname !== "/api/sync" ||
     url.search ||
@@ -25,18 +23,10 @@ export function resolveAndroidSyncUrl(
     throw Error("Invalid Android sync endpoint");
   }
   if (url.protocol === "https:") return url.toString();
-  if (
-    url.protocol === "http:" &&
-    allowLoopbackHttp &&
-    LOOPBACK_HOSTS.has(url.hostname)
-  ) {
+  if (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname)) {
     return url.toString();
   }
-  throw Error(
-    url.protocol === "http:" && !allowLoopbackHttp
-      ? "Local HTTP sync override requires a non-production build"
-      : "Android sync endpoint must use HTTPS",
-  );
+  throw Error("Android sync requires HTTPS or a local emulator test endpoint");
 }
 
 async function postSync(

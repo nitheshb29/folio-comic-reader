@@ -3,6 +3,7 @@ import jsQR from "jsqr";
 import { digest, random, mailbox } from "./mailbox";
 import { startTransfer } from "./transfer";
 import { syncPages } from "./progress";
+import { androidPairing, isAndroidApp } from "./platform";
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const panel = el<HTMLDialogElement>("pair"),
@@ -220,7 +221,14 @@ function connect(pair: Pair) {
 export function initPair(update: () => Promise<void>) {
   refresh = update;
   reset();
-  el("sync").onclick = () => panel.showModal();
+  el("sync").onclick = async () => {
+    panel.showModal();
+    if (!isAndroidApp) return;
+    const permission = await androidPairing
+      .requestLocalNetwork()
+      .catch(() => ({ granted: false }));
+    el("pair-network-help").hidden = permission.granted;
+  };
   el("dismiss").onclick = () => panel.close();
   panel.onclose = () => {
     if (!saved) reset();
@@ -238,10 +246,12 @@ export function initPair(update: () => Promise<void>) {
   };
   el("copy").onclick = async () => {
     try {
-      await navigator.clipboard.writeText(invite);
+      if (isAndroidApp) await androidPairing.copyCode({ code: invite });
+      else await navigator.clipboard.writeText(invite);
       report("Pairing code copied");
     } catch {
-      prompt("Copy this private code", invite);
+      if (isAndroidApp) report("Couldn't copy the pairing code. Use the QR code instead.");
+      else prompt("Copy this private code", invite);
     }
   };
   const join = (secret: string) => {

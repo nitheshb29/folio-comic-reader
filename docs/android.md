@@ -12,6 +12,8 @@ npm run android:sync
 npx cap open android
 ```
 
+If Android Studio was installed in your Windows user folder, open `android/` from its **File → Open** menu or set `CAPACITOR_ANDROID_STUDIO_PATH` to its `studio64.exe` before running `npx cap open android`.
+
 Create a virtual Pixel from Android Studio's Device Manager. Select the device in the toolbar and click **Run** to install the app. The build uses the Android 17 SDK and supports Android API 26 or later with a compatible WebView.
 
 For a standalone debug APK, run the Gradle wrapper in `android/` using the Android Studio JDK. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
@@ -30,9 +32,12 @@ Run `npm test` and `npm run test:guided` from the repo root. The latter generate
 For a debug APK on an emulator, import the fixtures through Android Files and check offline restart, the saved page, and the Back button. The WebView parity check also exercises the three imported formats, the reader toolbar, and Guided mode. With Folio open, forward the debug WebView socket, substituting the app's PID from `adb shell pidof io.github.nitheshb29.folio`.
 
 ```powershell
-adb forward tcp:9236 localabstract:webview_devtools_remote_<app-pid>
+$folioPid = (adb shell pidof io.github.nitheshb29.folio).Trim()
+adb forward tcp:9236 "localabstract:webview_devtools_remote_$folioPid"
 $env:FOLIO_ANDROID_CDP = 'http://127.0.0.1:9236'
 node tests/android-parity.mjs
 ```
 
 Use a dedicated local pairing database for tests. See [the pairing test guide](../CONTRIBUTING.md#tests) for the web suite and fixtures.
+
+For an emulator attached to a local pairing server, set `VITE_FOLIO_ANDROID_SYNC_URL` to a staging endpoint such as `http://10.0.2.2:8794/api/sync` and run `npx vite build --mode android-test`, `node cache.mjs`, and `npx cap sync android` before assembling a debug APK. On Android 17, grant Nearby devices when opening **Pair devices** to reach devices on the local network. Use `npm run android:sync` for release builds so the app uses the hosted Folio sync service.
