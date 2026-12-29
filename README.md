@@ -3,15 +3,15 @@
   <h1>Folio</h1>
   <p><strong>Your comics, from Windows to iPhone.</strong></p>
   <p>An offline comic reader for your own CBZ, CBR, and PDF files, with guided panel reading and optional device pairing.</p>
-  <p><a href="https://folio-comic-reader.pages.dev/"><strong>Open Folio in your browser</strong></a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
-  <p>Free web beta · Apache-2.0</p>
+  <p><a href="https://github.com/nitheshb29/folio-comic-reader/releases/download/windows-v0.4.5/Folio.exe"><strong>Download for Windows (x64)</strong></a> · <a href="https://folio-comic-reader.pages.dev/">Open Folio in your browser</a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+  <p>Free beta · Apache-2.0</p>
 </div>
 
 ## Read your comics
 
-1. **Open Folio and import a comic.** Choose your own DRM-free CBZ, CBR, or PDF. On iPhone, open in Safari and use **Share → Add to Home Screen** to install the web app. On Windows, open in Edge and use the browser's install option if you want a separate window.
+1. **Open Folio and import a comic.** On Windows, download and double-click `Folio.exe`. On iPhone, open Folio in Safari and use **Share → Add to Home Screen**. Choose your own DRM-free CBZ, CBR, or PDF.
 2. **Read at your pace.** Browse by full page or select **Guided** to move through panels one at a time. Use the reader arrows, swipe, or use your keyboard. Choose a left-to-right or right-to-left reading direction.
-3. **Take your shelf offline.** Let the web app finish preparing its offline files. Your imported books and saved pages are stored in that browser profile. Open a book from the shelf to return to your saved page.
+3. **Take your shelf offline.** If you use Folio in a browser, let it finish preparing its offline files. Open a book from the shelf to return to your saved page.
 4. **Pick up on a second device.** Open **Pair devices** in Folio on both devices and confirm the matching code. Keep both apps open, preferably on the same Wi-Fi, while they copy missing books directly between devices. Once paired, the two devices can exchange saved page numbers when online.
 
 ## Features
@@ -25,7 +25,7 @@
 
 ### Beta limits
 
-- The first guided session can download about 10 MB of model weights from Hugging Face. Folio caches them for offline use and can fall back to gutter detection. Pages that Folio cannot confidently sequence stay in full-page view.
+- The web app can download about 10 MB of model weights from Hugging Face on the first guided session. The Windows download includes the model. Folio can fall back to gutter detection. Pages that Folio cannot confidently sequence stay in full-page view.
 - Pairing supports two devices. Interrupted copies restart on reconnect, and deleting a book on one device can cause it to be copied back. Sync shares the page number across devices. Direct transfer has no relay fallback.
 - Current import limits are 256 MiB for CBR, 2 GiB for CBZ, and 1 GiB for PDF. Actual capacity also depends on available browser storage.
 
