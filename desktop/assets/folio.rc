@@ -1,0 +1,29 @@
+1 ICON "folio.ico"
+10 RCDATA "OFL-Manrope.txt"
+11 RCDATA "LICENSE-Lucide.txt"
+12 RCDATA "folio-panel-model.NOTICE"
+13 RCDATA "../../LICENSE"
+
+1 VERSIONINFO
+FILEVERSION 0,4,5,0
+PRODUCTVERSION 0,4,5,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Folio comic reader"
+            VALUE "FileVersion", "0.4.5"
+            VALUE "InternalName", "Folio"
+            VALUE "OriginalFilename", "Folio.exe"
+            VALUE "ProductName", "Folio"
+            VALUE "ProductVersion", "0.4.5"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

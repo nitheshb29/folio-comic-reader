@@ -12,6 +12,8 @@ public/pdf/
 /docs/feasibility.md
 /skills-lock.json
 /Folio-iPhone-test.zip
+/desktop/target/
+/Folio.exe
 /wrangler.jsonc
 /.env
 /.env.*
