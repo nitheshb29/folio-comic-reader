@@ -3,7 +3,7 @@
   <h1>Folio</h1>
   <p><strong>Your comics, from Windows to iPhone.</strong></p>
   <p>An offline comic reader for your own CBZ, CBR, and PDF files, with guided panel reading and optional device pairing.</p>
-  <p><a href="https://github.com/nitheshb29/folio-comic-reader/releases/download/windows-v0.4.5/Folio.exe"><strong>Download for Windows (x64)</strong></a> · <a href="https://folio-comic-reader.pages.dev/">Open Folio in your browser</a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+  <p><a href="https://github.com/nitheshb29/folio-comic-reader/releases/download/windows-v0.4.5/Folio.exe"><strong>Download for Windows (x64)</strong></a> · <a href="https://folio-comic-reader.pages.dev/">Open Folio in your browser</a> · <a href="mobile/">iOS app source</a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
   <p>Free beta · Apache-2.0</p>
 </div>
 
@@ -30,6 +30,10 @@
 - Current import limits are 256 MiB for CBR, 2 GiB for CBZ, and 1 GiB for PDF. Actual capacity also depends on available browser storage.
 
 See [data and privacy](PRIVACY.md) for browser storage, model downloads, and pairing.
+
+## iOS app
+
+The [mobile folder](mobile/) contains the source code for an experimental iPhone app built with React Native and Expo. Follow the [Expo Go setup guide](mobile/README.md) to try it on your iPhone. For a version you can use without a development server, open Folio in Safari.
 
 ## Run from source
 
