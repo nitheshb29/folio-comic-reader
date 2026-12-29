@@ -14,7 +14,7 @@ npx cap open android
 
 If Android Studio was installed in your Windows user folder, open `android/` from its **File → Open** menu or set `CAPACITOR_ANDROID_STUDIO_PATH` to its `studio64.exe` before running `npx cap open android`.
 
-Create a virtual Pixel from Android Studio's Device Manager. Select the device in the toolbar and click **Run** to install the app. The build uses the Android 17 SDK and supports Android API 26 or later with a compatible WebView.
+Create a virtual Pixel from Android Studio's Device Manager. Select the device in the toolbar and click **Run** to install the app. The build uses the Android 17 SDK and supports Android API 26 or later. Use an up-to-date Android System WebView for PDF rendering.
 
 For a standalone debug APK, run the Gradle wrapper in `android/` using the Android Studio JDK. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -27,7 +27,7 @@ For a release APK, use **Build → Generate Signed App Bundle or APK → APK** i
 
 ## Verify the installed reader
 
-Run `npm test` and `npm run test:guided` from the repo root. The latter generates the CBZ, CBR, and PDF fixtures in `.test-data/guided/`. CBR generation uses WinRAR on Windows or the executable specified by `RAR`.
+Run `npm test` and `npm run test:guided` from the repo root. The latter generates the CBZ, CBR, and PDF fixtures in `.test-data/guided/`. CBR generation uses WinRAR on Windows or the executable specified by `RAR`. Run `node tests/android-import.mjs` for import cancellation and storage fallback checks, and `node tests/android-reader.mjs` for a Chromium simulation of the bundled reader's WebView asset loading.
 
 For a debug APK on an emulator, import the fixtures through Android Files and check offline restart, the saved page, and the Back button. The WebView parity check also exercises the three imported formats, the reader toolbar, and Guided mode. With Folio open, forward the debug WebView socket, substituting the app's PID from `adb shell pidof io.github.nitheshb29.folio`.
 
