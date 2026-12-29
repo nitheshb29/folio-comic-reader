@@ -102,6 +102,29 @@ function isNotFoundError(err: unknown): boolean {
   return getErrorName(err) === "NotFoundError";
 }
 
+function isOpfsUnavailableError(err: unknown): boolean {
+  if (err instanceof TypeError && /not enough arguments/i.test(err.message)) {
+    return true;
+  }
+  const name = getErrorName(err);
+  return (
+    name === "UnknownError" ||
+    name === "NotSupportedError" ||
+    name === "InvalidStateError" ||
+    name === "SecurityError"
+  );
+}
+
+function hasOpfsWritable(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.storage) &&
+    typeof navigator.storage.getDirectory === "function" &&
+    typeof FileSystemFileHandle !== "undefined" &&
+    typeof FileSystemFileHandle.prototype.createWritable === "function"
+  );
+}
+
 function isValidBookId(id: string): boolean {
   return (
     id.length > 0 &&
@@ -194,8 +217,9 @@ async function getBooksDir(): Promise<OpfsDirectoryHandle> {
     !navigator.storage ||
     typeof navigator.storage.getDirectory !== "function"
   ) {
-    throw new Error(
+    throw new DOMException(
       "Offline book storage (OPFS) is unavailable in this browser context.",
+      "NotSupportedError",
     );
   }
   const root = await navigator.storage.getDirectory();
@@ -251,11 +275,23 @@ async function cleanupOrphanFiles(
   }
 }
 
+function cancelReaderOnAbort(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal,
+): () => void {
+  const onAbort = () => {
+    void reader.cancel(signal.reason).catch(() => undefined);
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  return () => signal.removeEventListener("abort", onAbort);
+}
+
 async function hashFile(file: File, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
   const hasher = await createSHA256();
   hasher.init();
   const reader = file.stream().getReader();
+  const stopAbort = cancelReaderOnAbort(reader, signal);
   try {
     for (;;) {
       signal.throwIfAborted();
@@ -267,6 +303,7 @@ async function hashFile(file: File, signal: AbortSignal): Promise<string> {
     await reader.cancel(err).catch(() => undefined);
     throw err;
   } finally {
+    stopAbort();
     reader.releaseLock();
   }
   signal.throwIfAborted();
@@ -279,10 +316,12 @@ async function writeStreamToHandle(
   signal: AbortSignal,
 ): Promise<number> {
   const reader = source.stream().getReader();
-  const writable = await handle.createWritable();
+  const stopAbort = cancelReaderOnAbort(reader, signal);
+  let writable: FileSystemWritableFileStream | undefined;
   let bytesWritten = 0;
   let closed = false;
   try {
+    writable = await handle.createWritable();
     for (;;) {
       signal.throwIfAborted();
       const { done, value } = await reader.read();
@@ -297,11 +336,12 @@ async function writeStreamToHandle(
     return bytesWritten;
   } catch (err) {
     await reader.cancel(err).catch(() => undefined);
-    if (!closed) {
+    if (writable && !closed) {
       await writable.abort(err).catch(() => undefined);
     }
     throw err;
   } finally {
+    stopAbort();
     reader.releaseLock();
   }
 }
@@ -459,20 +499,7 @@ export async function importBook(
             return await importOpfs(file, signal, id);
           } catch (error) {
             signal.throwIfAborted();
-            if (
-              !(
-                error instanceof TypeError &&
-                /not enough arguments/i.test(error.message)
-              ) &&
-              ![
-                "UnknownError",
-                "NotSupportedError",
-                "InvalidStateError",
-              ].includes(getErrorName(error) ?? "") &&
-              typeof FileSystemFileHandle !== "undefined" &&
-              typeof FileSystemFileHandle.prototype.createWritable ===
-                "function"
-            )
+            if (!isOpfsUnavailableError(error) && hasOpfsWritable())
               throw error;
           }
         // Some WebKit builds expose OPFS but cannot finish a writable stream.
@@ -695,8 +722,16 @@ export async function removeBook(id: string): Promise<void> {
     tx.objectStore("files").delete(id),
     tx.done,
   ]);
+  let dir: OpfsDirectoryHandle;
   try {
-    const dir = await getBooksDir();
+    dir = await getBooksDir();
+  } catch (err) {
+    if (isOpfsUnavailableError(err)) {
+      return;
+    }
+    throw err;
+  }
+  try {
     await dir.removeEntry(id);
   } catch (err) {
     if (!isNotFoundError(err)) {
