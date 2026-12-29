@@ -1,0 +1,9 @@
+Folio embeds the unmodified YOLOv13n panel and speech-balloon detection model
+published by Gunnm92 under the Apache License, Version 2.0.
+
+Source: https://huggingface.co/Gunnm92/comic-panel-bubble-detection-yolo13n
+Revision: 891e15bc042279aab8718861e514805ec2dd23bd
+File: onnx/yolo13n_panel-bubble_det_640_op18.onnx
+SHA-256: 506242d8ce2239cf572f3951dafb433ddf630b3df5ab6389b7dd0d1de474a465
+
+See the project's LICENSE file for the license text.

@@ -1,0 +1,113 @@
+{
+  "generatedAt": "deterministic",
+  "fixtures": [
+    {
+      "filename": "Orbit - A journey through space and time - Volume thirty.cbz",
+      "size": 6937,
+      "sha256": "bb6b8d2d85ef61df1eadc3bcb84e69a8850294380caa1195a62599443ae97c7b",
+      "kind": "valid-cbz",
+      "expectedTitle": "Orbit - A journey through space and time - Volume thirty",
+      "expectedPages": [
+        "1.png",
+        "2.png",
+        "10.png"
+      ],
+      "expectedError": null
+    },
+    {
+      "filename": "guided-panels-sample.cbz",
+      "size": 12640,
+      "sha256": "c952edb77b7357dc5c49c7380424c5a0dfdae9c32db580e15d7d561e5a5cbee6",
+      "kind": "valid-cbz",
+      "expectedTitle": "guided-panels-sample",
+      "expectedPages": [
+        "01-light-gutter-grid.png",
+        "02-splash-no-panels.png",
+        "03-dark-gutter-grid.png",
+        "04-staggered-6-panels.png"
+      ],
+      "expectedError": null
+    },
+    {
+      "filename": "Nested_Folders_Mix.cbz",
+      "size": 8210,
+      "sha256": "ed3d48aed05196062044f09b878d03d60139d512ea8bb7b2779d138c2171a41d",
+      "kind": "valid-cbz",
+      "expectedTitle": "Nested Folders Mix",
+      "expectedPages": [
+        "./chapter_1/001.png",
+        "chapter_1/002.bmp",
+        "chapter_2/page_2.png",
+        "chapter_2\\page_10.PNG"
+      ],
+      "expectedError": null
+    },
+    {
+      "filename": "aspect-and-zoom-stress.cbz",
+      "size": 8640,
+      "sha256": "1d3a6df94eaafc0f5c0c3af8b2d99a848d74971eadbf2e88506ebf72d4b6ae18",
+      "kind": "valid-cbz",
+      "expectedTitle": "aspect-and-zoom-stress",
+      "expectedPages": [
+        "01-wide-spread.png",
+        "02-tall-strip.png",
+        "03-edge-ticks.png"
+      ],
+      "expectedError": null
+    },
+    {
+      "filename": "empty.cbz",
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "kind": "error",
+      "expectedTitle": null,
+      "expectedPages": null,
+      "expectedError": "empty-file"
+    },
+    {
+      "filename": "no-pages.cbz",
+      "size": 2632,
+      "sha256": "1846a72aa8d9ec8a137b5950597d3f6252b565d0442564306f134c343d71d8ec",
+      "kind": "error",
+      "expectedTitle": null,
+      "expectedPages": null,
+      "expectedError": "no-pages"
+    },
+    {
+      "filename": "corrupt-header.cbz",
+      "size": 13,
+      "sha256": "f11a73faef0c346c1e7314718889efacc62fb8bb8f8da323d840422a1b76d7d9",
+      "kind": "error",
+      "expectedTitle": null,
+      "expectedPages": null,
+      "expectedError": "corrupt-file"
+    },
+    {
+      "filename": "encrypted-flag.cbz",
+      "size": 2494,
+      "sha256": "f959784c69cf6cc1034155f5dad4ea3be9ecc605ae4780b1a39606e3fc83b95e",
+      "kind": "error",
+      "expectedTitle": null,
+      "expectedPages": null,
+      "expectedError": "encrypted"
+    },
+    {
+      "filename": "multipart-header.cbz",
+      "size": 6,
+      "sha256": "1a28fea35e36515f041885f1df474304eb1719c1e9db5ff9efbab0a5d80390dd",
+      "kind": "error",
+      "expectedTitle": null,
+      "expectedPages": null,
+      "expectedError": "multipart-unsupported"
+    },
+    {
+      "filename": "unsupported.mp4",
+      "size": 20,
+      "sha256": "82a9116e53067c2fd3304ef22f5cfb1caf3c77b20728df26bb324b46b23418ea",
+      "kind": "error",
+      "expectedTitle": null,
+      "expectedPages": null,
+      "expectedError": "unsupported-format"
+    }
+  ]
+}
