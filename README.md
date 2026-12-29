@@ -3,7 +3,7 @@
   <h1>Folio</h1>
   <p><strong>Your comics, from Windows to iPhone.</strong></p>
   <p>An offline comic reader for your own CBZ, CBR, and PDF files, with guided panel reading and optional device pairing.</p>
-  <p><a href="https://github.com/nitheshb29/folio-comic-reader/releases/download/windows-v0.4.5/Folio.exe"><strong>Download for Windows (x64)</strong></a> · <a href="https://folio-comic-reader.pages.dev/">Open Folio in your browser</a> · <a href="mobile/">iOS app source</a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
+  <p><a href="https://github.com/nitheshb29/folio-comic-reader/releases/download/windows-v0.4.5/Folio.exe"><strong>Download for Windows (x64)</strong></a> · <a href="https://github.com/nitheshb29/folio-comic-reader/releases/download/android-v0.4.3/Folio-0.4.3-release.apk"><strong>Download for Android (APK)</strong></a> · <a href="https://folio-comic-reader.pages.dev/">Open Folio in your browser</a> · <a href="mobile/">iOS app source</a> · <a href="#run-from-source">Run from source</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
   <p>Free beta · Apache-2.0</p>
 </div>
 
@@ -33,7 +33,9 @@ See [data and privacy](PRIVACY.md) for browser storage, model downloads, and pai
 
 ## Android app
 
-The installable Android app uses the same reader as the web version. See the [Android build and testing guide](docs/android.md) for APK builds and emulator setup.
+Download the signed [Folio 0.4.3 APK](https://github.com/nitheshb29/folio-comic-reader/releases/download/android-v0.4.3/Folio-0.4.3-release.apk) to install it directly on Android. It uses the same reader as the web version, works offline, and includes Android's native file picker, Back button handling, and device pairing support.
+
+See the [Android build and testing guide](docs/android.md) for APK builds and emulator setup.
 
 ## iOS app
 
