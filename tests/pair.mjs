@@ -63,12 +63,76 @@ try {
     await b.fill("#code", await a.evaluate(() => window.testCode));
     await b.click("#join");
   }
+  if (process.env.IMPORT_READ_FAILURE) {
+    await a.evaluate(() => {
+      window.transferStatuses = [];
+      const state = document.querySelector("#state");
+      new MutationObserver(() => {
+        window.transferStatuses.push(state.textContent);
+      }).observe(state, { childList: true, characterData: true, subtree: true });
+    });
+    await b.evaluate((failure) => {
+      if (failure === "wrapped-file") {
+        const NativeFile = File;
+        window.File = new Proxy(NativeFile, {
+          construct(target, args) {
+            const file = new target(...args);
+            if (args[0].some((part) => part instanceof NativeFile)) {
+              file.slice = () => {
+                throw new DOMException(
+                  "The I/O read operation failed.",
+                  "NotReadableError",
+                );
+              };
+            }
+            return file;
+          },
+        });
+        return;
+      }
+      const stream = File.prototype.stream;
+      File.prototype.stream = function () {
+        if (!this.name.endsWith(".cbr")) return stream.call(this);
+        return new ReadableStream({
+          start(controller) {
+            controller.error(
+              new DOMException(
+                "The I/O read operation failed.",
+                "NotReadableError",
+              ),
+            );
+          },
+        });
+      };
+    }, process.env.IMPORT_READ_FAILURE);
+  }
   const both = async (fn) => Promise.all([a, b].map(fn));
   try {
     await both((p) => p.waitForSelector("#approve"));
     assert.equal(await a.innerText("#state"), await b.innerText("#state"));
     console.log("Match");
     await both((p) => p.click("#approve"));
+    if (process.env.IMPORT_READ_FAILURE) {
+      await b.waitForFunction(
+        () =>
+          document.querySelector("article:nth-child(2)") ||
+          document.querySelector("#state").innerText.includes("Reading file"),
+      );
+      assert.doesNotMatch(
+        await b.innerText("#state"),
+        /Reading file — The I\/O read operation failed/,
+      );
+      const statuses = await a.waitForFunction(() =>
+        window.transferStatuses.some((status) => status.startsWith("Sent Solid"))
+          ? window.transferStatuses
+          : null,
+      );
+      assert.ok(
+        (await statuses.jsonValue()).some((status) =>
+          status.startsWith("Waiting for the other device to import Solid"),
+        ),
+      );
+    }
     await both((p) => p.waitForSelector("article:nth-child(2)"));
     console.log("Both directions PASS");
     await both((p) => p.click("#dismiss"));

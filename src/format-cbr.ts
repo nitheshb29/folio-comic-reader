@@ -100,13 +100,6 @@ function mapCbrError(
 }
 
 export async function openCbr(file: File): Promise<ComicSource> {
-  if (file.size > LIMITS.maxCbrFileBytes) {
-    throw new ComicFormatError(
-      "file-too-large",
-      `CBR file exceeds the maximum allowed size of ${LIMITS.maxCbrFileBytes} bytes.`,
-    );
-  }
-
   ensureLibarchiveInitialized();
 
   let reader: ArchiveReader;

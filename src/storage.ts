@@ -43,6 +43,7 @@ const BOOKS_STORE = "books";
 const OPFS_BOOKS_DIR = "books";
 const TEMP_PREFIX = ".tmp-";
 const SUPPORTED_FORMATS = new Set(["CBZ", "CBR", "PDF"]);
+const FILE_READ_BLOCK_SIZE = 1024 * 1024;
 
 const COVER_MAX_WIDTH = 320;
 const COVER_MAX_HEIGHT = 480;
@@ -275,74 +276,49 @@ async function cleanupOrphanFiles(
   }
 }
 
-function cancelReaderOnAbort(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): () => void {
-  const onAbort = () => {
-    void reader.cancel(signal.reason).catch(() => undefined);
-  };
-  signal.addEventListener("abort", onAbort, { once: true });
-  return () => signal.removeEventListener("abort", onAbort);
+async function* readFileBlocks(file: File, signal: AbortSignal) {
+  // Safari can fail to stream a large received File. Read bounded slices as
+  // the sender does, without loading the entire comic into memory.
+  for (let offset = 0; offset < file.size; offset += FILE_READ_BLOCK_SIZE) {
+    signal.throwIfAborted();
+    const end = Math.min(offset + FILE_READ_BLOCK_SIZE, file.size);
+    const buffer = await file.slice(offset, end).arrayBuffer();
+    signal.throwIfAborted();
+    if (buffer.byteLength !== end - offset) {
+      throw new Error("File ended before all bytes could be read.");
+    }
+    yield new Uint8Array(buffer);
+  }
 }
 
 async function hashFile(file: File, signal: AbortSignal): Promise<string> {
   signal.throwIfAborted();
   const hasher = await createSHA256();
   hasher.init();
-  const reader = file.stream().getReader();
-  const stopAbort = cancelReaderOnAbort(reader, signal);
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const { done, value } = await reader.read();
-      if (done) break;
-      hasher.update(value);
-    }
-  } catch (err) {
-    await reader.cancel(err).catch(() => undefined);
-    throw err;
-  } finally {
-    stopAbort();
-    reader.releaseLock();
-  }
+  for await (const block of readFileBlocks(file, signal)) hasher.update(block);
   signal.throwIfAborted();
   return hasher.digest("hex");
 }
 
-async function writeStreamToHandle(
+async function writeFileToHandle(
   source: File,
   handle: FileSystemFileHandle,
   signal: AbortSignal,
 ): Promise<number> {
-  const reader = source.stream().getReader();
-  const stopAbort = cancelReaderOnAbort(reader, signal);
-  let writable: FileSystemWritableFileStream | undefined;
+  signal.throwIfAborted();
+  const writable = await handle.createWritable();
   let bytesWritten = 0;
-  let closed = false;
   try {
-    writable = await handle.createWritable();
-    for (;;) {
-      signal.throwIfAborted();
-      const { done, value } = await reader.read();
-      if (done) break;
-      signal.throwIfAborted();
-      await writable.write(value);
-      bytesWritten += value.byteLength;
+    for await (const block of readFileBlocks(source, signal)) {
+      await writable.write(block);
+      bytesWritten += block.byteLength;
     }
     signal.throwIfAborted();
     await writable.close();
-    closed = true;
     return bytesWritten;
   } catch (err) {
-    await reader.cancel(err).catch(() => undefined);
-    if (writable && !closed) {
-      await writable.abort(err).catch(() => undefined);
-    }
+    await writable.abort(err).catch(() => undefined);
     throw err;
-  } finally {
-    stopAbort();
-    reader.releaseLock();
   }
 }
 
@@ -362,7 +338,7 @@ async function commitTempFile(
   const sourceFile = await tempHandle.getFile();
   const destHandle = await dir.getFileHandle(targetId, { create: true });
   try {
-    const written = await writeStreamToHandle(sourceFile, destHandle, signal);
+    const written = await writeFileToHandle(sourceFile, destHandle, signal);
     if (written !== sourceFile.size) {
       throw new Error("Import copy did not finish writing all bytes.");
     }
@@ -478,6 +454,7 @@ export const compatibilityMode =
 export async function importBook(
   file: File,
   signal: AbortSignal,
+  fileName = file.name,
 ): Promise<Book> {
   let stage = "Opening library";
   try {
@@ -486,7 +463,8 @@ export async function importBook(
       { signal },
       async () => {
         signal.throwIfAborted();
-        const { title, format } = parseFileMeta(file.name);
+        const metadata = parseFileMeta(fileName);
+        const { title, format } = metadata;
         stage = "Reading file";
         const id = await hashFile(file, signal);
         stage = "Checking library";
@@ -496,7 +474,7 @@ export async function importBook(
         stage = "Saving local file";
         if (!compatibilityMode)
           try {
-            return await importOpfs(file, signal, id);
+            return await importOpfs(file, signal, id, metadata);
           } catch (error) {
             signal.throwIfAborted();
             if (!isOpfsUnavailableError(error) && hasOpfsWritable())
@@ -549,9 +527,9 @@ async function importOpfs(
   file: File,
   signal: AbortSignal,
   id: string,
+  { title, format }: ReturnType<typeof parseFileMeta>,
 ): Promise<Book> {
   signal.throwIfAborted();
-  const { title, format } = parseFileMeta(file.name);
   if (file.size <= 0) {
     throw new Error("This file is empty.");
   }
@@ -576,7 +554,7 @@ async function importOpfs(
     })) as OpfsFileHandle;
     tempExists = true;
 
-    const bytesWritten = await writeStreamToHandle(file, tempHandle, signal);
+    const bytesWritten = await writeFileToHandle(file, tempHandle, signal);
     const storedFile = await tempHandle.getFile();
     if (bytesWritten !== file.size || storedFile.size !== file.size) {
       throw new Error("Import did not finish writing the complete file.");

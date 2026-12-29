@@ -340,7 +340,7 @@ async function createReceiveSink(id: string): Promise<ReceiveSink> {
         await flush();
       }
     },
-    async finalize(fileName: string, mimeType: string): Promise<File> {
+    async finalize(): Promise<File> {
       if (disposed || writable === null || handle === null) {
         throw new Error("Receive stream is closed.");
       }
@@ -348,8 +348,8 @@ async function createReceiveSink(id: string): Promise<ReceiveSink> {
       await writable.close();
       closed = true;
       writable = null;
-      const raw = await handle.getFile();
-      return new File([raw], fileName, { type: mimeType });
+      // Keep the native OPFS File so Safari reads directly from the disk file.
+      return await handle.getFile();
     },
     dispose: cleanup,
   };
@@ -396,6 +396,7 @@ export function startTransfer(
   let activeReceive: ActiveReceive | null = null;
 
   const sentIds = new Set<string>();
+  const awaitingImport = new Map<string, string>();
   const queuedSendIds = new Set<string>();
   const sendQueue: string[] = [];
   let activeSend: ActiveSend | null = null;
@@ -740,7 +741,7 @@ export function startTransfer(
       const file = await sink.finalize(fileName, mimeType);
       sessionAbort.signal.throwIfAborted();
       status(`Importing ${entry.title}…`);
-      const book = await importBook(file, sessionAbort.signal);
+      const book = await importBook(file, sessionAbort.signal, fileName);
       if (book.id !== entry.id) {
         throw new Error("Imported book checksum did not match expected id.");
       }
@@ -794,6 +795,16 @@ export function startTransfer(
   };
 
   const handleAck = (msg: Extract<ControlMessage, { type: "ack" }>): void => {
+    const title = awaitingImport.get(msg.id);
+    if (title !== undefined) {
+      awaitingImport.delete(msg.id);
+      if (msg.ok) {
+        status(`Sent ${title}`);
+      } else {
+        status(`Other device couldn’t import ${title} — ${msg.reason ?? "Import failed."}`);
+      }
+      return;
+    }
     if (!msg.ok && activeSend?.id === msg.id) {
       activeSend.controller.abort(
         createAbortError(msg.reason ?? "Peer rejected transfer."),
@@ -920,7 +931,8 @@ export function startTransfer(
       }
 
       if (sendControl({ type: "end", id, sha256: digest, size: offset })) {
-        status(`Sent ${meta.title}`);
+        awaitingImport.set(id, meta.title);
+        status(`Waiting for the other device to import ${meta.title}…`);
       }
     } catch (err) {
       if (isAbortError(err) || closed || !isOpen()) {

@@ -31,7 +31,7 @@ import {
   type Panel,
   type PanelLayout,
 } from "./panel-detector";
-const buildVersion = "0.4.3";
+const buildVersion = "0.4.4";
 if (isAndroidApp) document.documentElement.classList.add("folio-android");
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
