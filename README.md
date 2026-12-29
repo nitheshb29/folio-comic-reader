@@ -31,6 +31,10 @@
 
 See [data and privacy](PRIVACY.md) for browser storage, model downloads, and pairing.
 
+## Android app
+
+The installable Android app uses the same reader as the web version. See the [Android build and testing guide](docs/android.md) for APK builds and emulator setup.
+
 ## iOS app
 
 The [mobile folder](mobile/) contains the source code for an experimental iPhone app built with React Native and Expo. Follow the [Expo Go setup guide](mobile/README.md) to try it on your iPhone. For a version you can use without a development server, open Folio in Safari.
