@@ -9,15 +9,16 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) =>
 const panel = el<HTMLDialogElement>("pair"),
   camera = el<HTMLVideoElement>("camera");
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
-type Pair = { secret: string; host: boolean };
+type Pair = { secret: string; host: boolean; manual?: boolean };
 let saved: Pair | null = JSON.parse(
   localStorage.getItem("folio-pair") || "null",
 );
 let pc: RTCPeerConnection | undefined,
   transfer: ReturnType<typeof startTransfer> | undefined,
   epoch = 0,
-  invite = "",
-  scanning = false;
+  scanning = false,
+  codeRequest = false,
+  androidInvite = "";
 let refresh: () => Promise<void>;
 export const paired = () => saved?.secret;
 export const announce = () => transfer?.announce();
@@ -28,6 +29,8 @@ function report(message: string) {
 }
 function reset() {
   epoch++;
+  codeRequest = false;
+  androidInvite = "";
   transfer?.close();
   transfer = undefined;
   pc?.close();
@@ -42,7 +45,6 @@ function reset() {
   el("invite").hidden = el("approve").hidden = true;
   el("unlink").hidden = el("retry").hidden = !saved;
   el("sync").textContent = saved ? "Device sync" : "Pair devices";
-  invite = "";
   report(saved ? "Paired · Waiting for other device" : "");
 }
 async function gather(
@@ -54,19 +56,27 @@ async function gather(
     await delay(100);
   return peer.localDescription!.sdp;
 }
-function connect(pair: Pair) {
+function connect(pair: Pair, code?: string) {
   reset();
   const run = epoch;
   el("setup").hidden = true;
   let initial = !saved;
   const end = Date.now() + 300000;
   if (initial && pair.host) {
-    invite = pair.secret;
     el("invite").hidden = false;
-    void QRCode.toCanvas(el<HTMLCanvasElement>("qr"), invite, {
-      width: 300,
-      margin: 2,
-    });
+    el("qr").hidden = !!code;
+    androidInvite = isAndroidApp ? pair.secret : "";
+    el("short-code").hidden = !code;
+    el("short-code").textContent = code ?? "";
+    el("invite-help").textContent = code
+      ? "Enter this code on your other device within five minutes."
+      : "Scan this QR with your other device within five minutes.";
+    if (!code) {
+      void QRCode.toCanvas(el<HTMLCanvasElement>("qr"), pair.secret, {
+        width: 300,
+        margin: 2,
+      });
+    }
   }
   const current = () => epoch === run;
   async function loop() {
@@ -148,13 +158,24 @@ function connect(pair: Pair) {
           approve.disabled = false;
           let mine = false,
             theirs = false;
+          let progressSeed = pair.manual && pair.host ? random() : "";
           ch.onmessage = (e) => {
-            if (e.data === "approved") theirs = true;
+            if (pair.manual && !pair.host && typeof e.data === "string") {
+              const approved = /^approved:([a-f0-9]{48})$/.exec(e.data);
+              if (approved) {
+                progressSeed = approved[1];
+                theirs = true;
+              }
+            } else if (e.data === "approved") theirs = true;
           };
           approve.onclick = () => {
             mine = true;
             approve.disabled = true;
-            ch.send("approved");
+            ch.send(
+              progressSeed && pair.host
+                ? "approved:" + progressSeed
+                : "approved",
+            );
             report("Waiting for confirmation · " + pin);
           };
           while (
@@ -170,7 +191,9 @@ function connect(pair: Pair) {
             report("Pairing interrupted. Start again.");
             return;
           }
-          const secret = await digest(pair.secret + offer + answer);
+          const secret = await digest(
+            (pair.manual ? progressSeed : pair.secret) + offer + answer,
+          );
           if (!current()) return;
           saved = { secret, host: pair.host };
           localStorage.setItem("folio-pair", JSON.stringify(saved));
@@ -237,7 +260,8 @@ export function initPair(update: () => Promise<void>) {
     const run = epoch;
     const permission = requestNearby();
     void permission.then(() => {
-      if (panel.open && run === epoch && nearbyRequest === permission) connect(pair);
+      if (panel.open && run === epoch && nearbyRequest === permission)
+        connect(pair);
     });
   };
   el("sync").onclick = () => {
@@ -249,7 +273,8 @@ export function initPair(update: () => Promise<void>) {
     nearbyRequest = undefined;
     if (!saved) reset();
   };
-  el("host").onclick = () => connectFromDialog({ secret: random(), host: true });
+  el("host").onclick = () =>
+    connectFromDialog({ secret: random(), host: true });
   el("retry").onclick = () => {
     if (saved) connectFromDialog(saved);
   };
@@ -260,26 +285,96 @@ export function initPair(update: () => Promise<void>) {
       reset();
     }
   };
-  el("copy").onclick = async () => {
+  const requestCode = async (data: { invite: string } | { code: string }) => {
+    const response = await fetch("/api/pair-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.status === 429)
+      throw Error("Too many attempts. Try again in a few minutes.");
+    if (response.status === 404)
+      throw Error("Code expired, used, or incorrect. Ask for a new code.");
+    if (!response.ok)
+      throw Error("Six-digit pairing unavailable. Try scanning a QR.");
+    return response.json();
+  };
+  const submitCode = async (code?: string) => {
+    if (codeRequest) return;
+    reset();
+    codeRequest = true;
+    const run = epoch;
+    report(
+      code === undefined ? "Creating pairing code…" : "Checking pairing code…",
+    );
     try {
-      if (isAndroidApp) await androidPairing.copyCode({ code: invite });
-      else await navigator.clipboard.writeText(invite);
-      report("Pairing code copied");
-    } catch {
-      if (isAndroidApp) report("Couldn't copy the pairing code. Use the QR code instead.");
-      else prompt("Copy this private code", invite);
+      if (code === undefined) {
+        const secret = random();
+        const result = await requestCode({ invite: secret });
+        if (run === epoch)
+          connect({ secret, host: true, manual: true }, result.code);
+      } else {
+        const result = await requestCode({ code });
+        if (run === epoch) join(result.invite, true);
+      }
+    } catch (error) {
+      if (run === epoch)
+        report(
+          error instanceof Error && error.message.startsWith("Code ")
+            ? error.message
+            : error instanceof Error && error.message.startsWith("Too many")
+              ? error.message
+              : "Six-digit pairing unavailable. Try scanning a QR.",
+        );
+    } finally {
+      if (run === epoch) codeRequest = false;
     }
   };
-  const join = (secret: string) => {
+  el("create-code").onclick = () => void submitCode();
+  el("copy").hidden = !isAndroidApp;
+  el("copy").onclick = async () => {
+    try {
+      await androidPairing.copyCode({ code: androidInvite });
+      report("Pairing code copied");
+    } catch {
+      report("Couldn't copy the pairing code. Use the QR code instead.");
+    }
+  };
+  const join = (secret: string, manual = false) => {
     if (!/^[a-f0-9]{48}$/.test(secret)) {
       report("Check the pairing code and try again.");
       return false;
     }
     el<HTMLInputElement>("code").value = "";
-    connectFromDialog({ secret, host: false });
+    connectFromDialog({ secret, host: false, manual });
     return true;
   };
-  el("join").onclick = () => join(el<HTMLInputElement>("code").value.trim());
+  const entry = el<HTMLInputElement>("code");
+  if (isAndroidApp) {
+    el("create-code").hidden = true;
+    el("setup").querySelector("summary")!.textContent =
+      "Use a pairing code instead";
+    entry.removeAttribute("maxlength");
+    entry.removeAttribute("inputmode");
+    entry.placeholder = "Paste code from other device";
+  }
+  const joinCode = () => {
+    const code = entry.value.trim();
+    if (isAndroidApp) {
+      join(code);
+      return;
+    }
+    if (!/^[0-9]{6}$/.test(code)) {
+      report("Enter the six-digit code shown on your other device.");
+      return;
+    }
+    void submitCode(code);
+  };
+  el("join").onclick = joinCode;
+  entry.onkeydown = (event) => {
+    if (event.key === "Enter") joinCode();
+  };
   el("scan").onclick = async () => {
     if (isAndroidApp) {
       const permission = requestNearby();
@@ -328,11 +423,13 @@ export function initPair(update: () => Promise<void>) {
           err instanceof DOMException &&
           (err.name === "NotAllowedError" ||
             err.name === "PermissionDeniedError");
-        report(
-          denied
-            ? "Camera permission denied. Paste the pairing code instead."
-            : "Camera unavailable. Paste the pairing code instead.",
-        );
+        const cameraMessage = denied
+          ? "Camera permission denied."
+          : "Camera unavailable.";
+        const fallback = isAndroidApp
+          ? "Paste the pairing code instead."
+          : "Use a six-digit code instead.";
+        report(cameraMessage + " " + fallback);
         const details = el("setup").querySelector("details");
         if (details) details.open = true;
       }

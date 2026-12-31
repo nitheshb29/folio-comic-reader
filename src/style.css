@@ -512,3 +512,11 @@ dialog::backdrop {
 #unlink {
   color: #a32434;
 }
+
+#short-code:not([hidden]) {
+  display: block;
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.15em;
+  text-align: center;
+}

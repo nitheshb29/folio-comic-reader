@@ -15,11 +15,6 @@ try {
     });
     await p.goto(url);
     console.log(await p.innerText("#build"));
-    await p.evaluate(() => {
-      navigator.clipboard.writeText = async (s) => {
-        window.testCode = s;
-      };
-    });
     await p.setInputFiles("#files", ".test-data/" + file);
     await p.locator("article").waitFor();
     await p.click("#sync");
@@ -33,8 +28,8 @@ try {
           : "Solid.cbr",
     ),
     b = await start(guided ? "guided/Frames.cbz" : "Orbit.cbz");
-  await a.click("#host");
   if (process.env.QR) {
+    await a.click("#host");
     const image = await a
       .locator("#qr")
       .evaluate((canvas) => canvas.toDataURL());
@@ -58,9 +53,13 @@ try {
     }, image);
     await b.click("#scan");
   } else {
-    await a.click("#copy");
-    await b.click("summary");
-    await b.fill("#code", await a.evaluate(() => window.testCode));
+    await a.locator("#setup summary").click();
+    await a.click("#create-code");
+    await a.locator("#short-code").waitFor();
+    const code = await a.innerText("#short-code");
+    assert.match(code, /^[0-9]{6}$/);
+    await b.locator("#setup summary").click();
+    await b.fill("#code", code);
     await b.click("#join");
   }
   if (process.env.IMPORT_READ_FAILURE) {

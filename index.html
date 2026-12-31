@@ -132,21 +132,23 @@
         <button id="scan">Scan QR</button>
         <video hidden playsinline muted id="camera"></video>
         <details>
-          <summary>Use a pairing code instead</summary>
+          <summary>Use a six-digit code</summary>
+          <button id="create-code">Show six-digit code</button>
           <input
             id="code"
-            placeholder="Paste code from other device"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="Enter code from other device"
             autocomplete="off"
             aria-label="Pairing code"
           /><button id="join">Connect</button>
         </details>
       </div>
       <div id="invite" hidden>
-        <canvas id="qr"></canvas><button id="copy">Copy pairing code</button>
-        <p>
-          On your other device, open Pair devices and scan this QR within five
-          minutes. Keep this code private.
-        </p>
+        <canvas id="qr"></canvas>
+        <button id="copy" hidden>Copy pairing code</button>
+        <strong id="short-code" hidden></strong>
+        <p id="invite-help"></p>
       </div>
       <button hidden class="primary" id="approve">Confirm match</button>
       <button hidden id="retry">Reconnect</button
