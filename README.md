@@ -22,6 +22,7 @@
 | **Page controls** | Jump from the page counter, pinch or use the zoom buttons, drag to pan, and select **Fit** to reset. On desktop, arrow keys navigate and **+**, **−**, and **0** control zoom. |
 | **Offline library** | Stores imported files using browser storage and restores your last saved page. Keep your original files. Clearing site data or browser storage eviction can remove local books and progress. |
 | **Optional pairing** | Copies missing books directly between two devices and syncs encrypted page positions through the Folio service. Pairing works without email signup. |
+| **Optional Google Drive library** | Stores comics you upload and their page positions in your own Google Drive. Connect the same Google account in each browser. Downloaded comics open offline. |
 
 ### Beta limits
 
@@ -30,6 +31,11 @@
 - Current import limits are 256 MiB for CBR, 2 GiB for CBZ, and 1 GiB for PDF. Actual capacity also depends on available browser storage.
 
 See [data and privacy](PRIVACY.md) for browser storage, model downloads, and pairing.
+
+### Use Google Drive
+
+On a Folio site with Drive enabled, select **Drive → Connect Google Drive**. Import your comics into Folio and choose **Upload local comics** to copy them to the **Folio Comics** folder in My Drive. On another browser, connect the same Google account and download a comic to start reading at your saved page. Your comic files count toward your own Google storage quota. Downloads remain on the device after disconnecting. You can manage the cloud copies in Google Drive.
+
 
 ## Android app
 
@@ -74,6 +80,13 @@ Open **http://localhost:8788** to use the local reader and pairing API. See the 
 | `assets.mjs` and `cache.mjs` | Decoder setup, distribution notices, and offline cache generation |
 | `tests/` | Browser and pairing tests using generated comics |
 | [`docs/adr/`](docs/adr/) | Project decisions about offline reading, sync, and licensing |
+
+### Enable Google Drive on your deployment
+
+1. Enable the Google Drive API in a Google Cloud project and configure the OAuth consent screen. Use the `https://www.googleapis.com/auth/drive.file` scope.
+2. Create a **Web application** OAuth client. Add `https://YOUR-FOLIO-SITE/api/drive?action=callback` as an authorized redirect URI. For local Pages development, also add `http://localhost:8788/api/drive?action=callback`.
+3. Set `DRIVE_CLIENT_ID`, `DRIVE_CLIENT_SECRET`, and `DRIVE_SESSION_KEY` in the Pages environment. Generate the session key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Keep the client secret and session key in encrypted deployment bindings, or in the gitignored `.dev.vars` for local Pages development. Use the same OAuth client for browsers that open the same deployment.
+4. If the consent screen is in **Testing**, add each test Google account. Google expires Drive refresh tokens after seven days in testing. Publish the OAuth app when it is ready for general use.
 
 ## License
 

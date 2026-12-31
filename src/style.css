@@ -503,8 +503,29 @@ dialog::backdrop {
   margin-top: 10px;
 }
 #sync,
+#drive-open,
 #connection {
   color: #4937db;
+}
+#drive-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#drive-books {
+  padding: 0;
+  list-style: none;
+}
+#drive-books li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid #dedbe5;
+}
+#drive-books button {
+  flex-shrink: 0;
 }
 #state {
   font-weight: 750;

@@ -455,6 +455,7 @@ export async function importBook(
   file: File,
   signal: AbortSignal,
   fileName = file.name,
+  expectedId?: string,
 ): Promise<Book> {
   let stage = "Opening library";
   try {
@@ -467,6 +468,8 @@ export async function importBook(
         const { title, format } = metadata;
         stage = "Reading file";
         const id = await hashFile(file, signal);
+        if (expectedId && id !== expectedId)
+          throw new Error("The downloaded file differs from the comic saved to Drive.");
         stage = "Checking library";
         const db = await getDB();
         const existing = await db.get(BOOKS_STORE, id);

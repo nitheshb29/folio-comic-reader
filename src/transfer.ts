@@ -259,7 +259,7 @@ function createBlobSink(): ReceiveSink {
   };
 }
 
-async function createReceiveSink(id: string): Promise<ReceiveSink> {
+export async function createReceiveSink(id: string): Promise<ReceiveSink> {
   if (
     compatibilityMode ||
     typeof navigator === "undefined" ||

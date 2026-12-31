@@ -1,6 +1,7 @@
 import "./style.css";
 import { initPair, announce } from "./pair";
 import { initProgress, schedule, syncPages } from "./progress";
+import { flushDrivePositions, initDrive, recordDrivePosition, resumeFromDrive } from "./drive";
 import { App } from "@capacitor/app";
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { isAndroidApp } from "./platform";
@@ -153,7 +154,8 @@ window.ondrop = (e) => {
   if (e.dataTransfer) add(Array.from(e.dataTransfer.files));
 };
 async function add(queue: File[]) {
-  if (busy || !queue.length || !$("reader").hidden) return;
+  if (busy || !queue.length || !$("reader").hidden || $<HTMLDialogElement>("drive").open)
+    return;
   busy = true;
   const controller = new AbortController(),
     failures: string[] = [];
@@ -219,10 +221,11 @@ let pausedGuide: PausedGuide | undefined;
 // Session-only cache for this detector build. Store coordinates, never rasters.
 const panelCache = new Map<string, PanelScan>();
 
-async function read(book: Book) {
+async function read(book: Book, checkDrive = true) {
   if (busy) return;
   busy = true;
   try {
+    if (checkDrive) book = await resumeFromDrive(book);
     comic = await openComic(await getFile(book.id));
     active = book;
     $("title").textContent = book.title;
@@ -362,8 +365,9 @@ function present(target: ReaderPage, result?: PanelScan, resume?: PausedGuide) {
     target.image.draggable = false;
     page.replaceWith(target.image);
     page = target.image;
+    const changedPage = active.index !== target.index;
     active.index = target.index;
-    save();
+    save(changedPage);
   }
   currentPanelScan = result;
   if (result) stage.dataset.panelSource = result.source;
@@ -437,13 +441,17 @@ function scanPanels(target: ReaderPage, resume?: PausedGuide) {
   });
 }
 
-function save() {
+function save(changedPage = false) {
   if (active) {
     active.updated = Date.now();
     const snapshot = { ...active };
     positionSaved = positionSaved
       .then(() => saveBook(snapshot))
-      .then(schedule, error);
+      .then(() => {
+        schedule();
+        if (changedPage) recordDrivePosition(snapshot);
+      })
+      .catch(error);
   }
 }
 function discardPendingPage() {
@@ -532,6 +540,7 @@ async function closeReader() {
       .querySelector<HTMLElement>(`[data-book="${CSS.escape(bookId)}"]`)
       ?.focus({ preventScroll: true });
     void syncPages();
+    void flushDrivePositions();
   }
 }
 $("back").onclick = () => void closeReader();
@@ -790,3 +799,6 @@ if (isAndroidApp) {
     else void App.minimizeApp();
   }).catch(() => {});
 }
+
+if (isAndroidApp) $("drive-open").hidden = true;
+else initDrive(refresh, read, () => busy);

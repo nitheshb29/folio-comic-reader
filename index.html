@@ -17,6 +17,7 @@
       <header>
         <strong><img src="/mark.svg" width="34" alt="" />Folio</strong>
         <div class="row">
+          <button id="drive-open" aria-haspopup="dialog">Drive</button>
           <button id="sync">Pair devices</button
           ><button id="help" aria-label="Offline reading help">
             <i data-lucide="circle-help"></i>
@@ -35,8 +36,8 @@
           <img src="/orbit.svg" alt="" />
           <h2>Bring your own comics</h2>
           <p>
-            Drop files here or choose <b>Import comics</b>.<br />Books stay on
-            this device.
+            Drop files here or choose <b>Import comics</b>.<br />Imports are
+            saved on this device.
           </p>
           <small>CBZ &nbsp; / &nbsp; CBR &nbsp; / &nbsp; PDF</small>
         </div>
@@ -97,6 +98,20 @@
         <button id="cancel">Cancel</button
         ><button class="primary" id="ok">OK</button>
       </div>
+    </dialog>
+    <dialog id="drive" aria-labelledby="drive-title">
+      <div class="row">
+        <h2 id="drive-title">Google Drive</h2>
+        <button id="drive-close" aria-label="Close Google Drive">✕</button>
+      </div>
+      <p id="drive-status" role="status"></p>
+      <button id="drive-connect" class="primary" hidden>Connect Google Drive</button>
+      <div id="drive-actions" hidden>
+        <button id="drive-upload" class="primary">Upload local comics</button>
+        <button id="drive-disconnect">Disconnect</button>
+      </div>
+      <button id="drive-cancel" hidden>Cancel transfer</button>
+      <ul id="drive-books" aria-label="Comics in Google Drive"></ul>
     </dialog>
     <dialog id="page-jump" aria-labelledby="page-jump-title">
       <form id="page-jump-form">
