@@ -99,6 +99,23 @@ try {
     chromium,
     process.platform === "win32" ? { channel: "msedge" } : {},
   );
+  let finishCheck;
+  const slow = new Promise((resolve) => {
+    finishCheck = resolve;
+  });
+  await first.page.route(
+    "**/api/drive?*",
+    async (route) => {
+      await slow;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await first.page.click("#drive-open");
+  await first.page.getByText("Checking Google Drive…").waitFor();
+  await first.page.keyboard.press("Escape");
+  await first.page.locator("#drive").waitFor({ state: "hidden" });
+  finishCheck();
   await first.page.locator("#files").setInputFiles({
     name: "Drive test.pdf",
     mimeType: "application/pdf",
@@ -110,6 +127,8 @@ try {
     .waitFor();
   await first.page.getByRole("button", { name: "Drive", exact: true }).click();
   await first.page.getByRole("button", { name: "Upload local comics" }).click();
+  assert.equal(media == null || media.length === 0, true);
+  await first.page.click("#drive-confirm-upload");
   await first.page.getByText("Uploaded 1 comic to Drive.").waitFor();
   assert.deepEqual(media, comic);
 

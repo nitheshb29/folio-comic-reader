@@ -178,10 +178,29 @@ export function yoloLayout(
     const frame = frames.get(box)!;
     const padded = {
       left: clamp(frame.left - 0.012),
-      top: clamp(frame.top - 0.012),
+      top: clamp(frame.top - 0.004),
       right: clamp(frame.right + 0.012),
-      bottom: clamp(frame.bottom + 0.012),
+      bottom: clamp(frame.bottom + 0.004),
     };
+    // Split narrow gutters without trimming a speech bubble that crosses the border.
+    for (const other of boxes) {
+      if (other === box) continue;
+      if (other.left < box.right && other.right > box.left) {
+        if (other.top >= frame.bottom)
+          padded.bottom = Math.min(
+            padded.bottom,
+            (frame.bottom + other.top) / 2,
+          );
+        if (other.bottom <= frame.top)
+          padded.top = Math.max(padded.top, (frame.top + other.bottom) / 2);
+      }
+      if (other.top < box.bottom && other.bottom > box.top) {
+        if (other.left >= frame.right)
+          padded.right = Math.min(padded.right, (frame.right + other.left) / 2);
+        if (other.right <= frame.left)
+          padded.left = Math.max(padded.left, (frame.left + other.right) / 2);
+      }
+    }
     const insets = children.get(box);
     if (!insets) return { box, layout: padded };
     const nested = insets.map(group);

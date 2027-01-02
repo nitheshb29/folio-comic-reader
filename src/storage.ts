@@ -14,12 +14,26 @@ export type Book = {
   size: number;
 };
 
+type StoredBook = Omit<Book, "cover"> & { cover: Blob | ArrayBuffer };
+
+function restoreBook(book: StoredBook): Book {
+  return {
+    ...book,
+    cover: book.cover instanceof Blob ? book.cover : new Blob([book.cover]),
+  };
+}
+
+async function storedBook(db: IDBPDatabase<FolioDB>, id: string) {
+  const book = await db.get(BOOKS_STORE, id);
+  return book && restoreBook(book);
+}
+
 interface FolioDB extends DBSchema {
   positions: { key: string; value: Pick<Book, "index" | "updated" | "rtl"> };
-  files: { key: string; value: Blob };
+  files: { key: string; value: Blob | ArrayBuffer };
   books: {
     key: string;
-    value: Book;
+    value: StoredBook;
     indexes: {
       updated: number;
     };
@@ -101,29 +115,6 @@ function getErrorName(err: unknown): string | undefined {
 
 function isNotFoundError(err: unknown): boolean {
   return getErrorName(err) === "NotFoundError";
-}
-
-function isOpfsUnavailableError(err: unknown): boolean {
-  if (err instanceof TypeError && /not enough arguments/i.test(err.message)) {
-    return true;
-  }
-  const name = getErrorName(err);
-  return (
-    name === "UnknownError" ||
-    name === "NotSupportedError" ||
-    name === "InvalidStateError" ||
-    name === "SecurityError"
-  );
-}
-
-function hasOpfsWritable(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    Boolean(navigator.storage) &&
-    typeof navigator.storage.getDirectory === "function" &&
-    typeof FileSystemFileHandle !== "undefined" &&
-    typeof FileSystemFileHandle.prototype.createWritable === "function"
-  );
 }
 
 function isValidBookId(id: string): boolean {
@@ -218,9 +209,8 @@ async function getBooksDir(): Promise<OpfsDirectoryHandle> {
     !navigator.storage ||
     typeof navigator.storage.getDirectory !== "function"
   ) {
-    throw new DOMException(
+    throw new Error(
       "Offline book storage (OPFS) is unavailable in this browser context.",
-      "NotSupportedError",
     );
   }
   const root = await navigator.storage.getDirectory();
@@ -433,23 +423,38 @@ async function createCoverThumbnail(rawCover: Blob): Promise<Blob> {
   }
 }
 
+const hasWebLocks = typeof navigator.locks?.request === "function";
+
+export function withBrowserLock<T>(
+  name: string,
+  task: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (hasWebLocks) return navigator.locks.request(name, { signal }, task);
+  // Serialize this tab. IndexedDB transactions protect writes across tabs.
+  return withCommitLock(name, task);
+}
+
 export async function listBooks(): Promise<Book[]> {
   const db = await getDB();
-  return navigator.locks.request("folio-library", async () => {
-    const books = await db.getAll(BOOKS_STORE);
+  return withBrowserLock("folio-library", async () => {
+    const books = (await db.getAll(BOOKS_STORE)).map(restoreBook);
     await Promise.all(
       books.map(async (book) =>
         Object.assign(book, await db.get("positions", book.id)),
       ),
     );
     const validIds = new Set(books.map((book) => book.id));
-    await cleanupOrphanFiles(validIds);
+    if (hasWebLocks) await cleanupOrphanFiles(validIds);
     books.sort((a, b) => b.updated - a.updated);
     return books;
   });
 }
 
 export const compatibilityMode =
+  !hasWebLocks ||
+  !navigator.storage?.getDirectory ||
+  !crypto.randomUUID ||
   new URL(location.href).searchParams.get("compat") === "1";
 export async function importBook(
   file: File,
@@ -459,9 +464,8 @@ export async function importBook(
 ): Promise<Book> {
   let stage = "Opening library";
   try {
-    return await navigator.locks.request(
+    return await withBrowserLock(
       "folio-library",
-      { signal },
       async () => {
         signal.throwIfAborted();
         const metadata = parseFileMeta(fileName);
@@ -469,10 +473,12 @@ export async function importBook(
         stage = "Reading file";
         const id = await hashFile(file, signal);
         if (expectedId && id !== expectedId)
-          throw new Error("The downloaded file differs from the comic saved to Drive.");
+          throw new Error(
+            "The downloaded file differs from the comic saved to Drive.",
+          );
         stage = "Checking library";
         const db = await getDB();
-        const existing = await db.get(BOOKS_STORE, id);
+        const existing = await storedBook(db, id);
         if (existing && (await db.getKey("files", id))) return existing;
         stage = "Saving local file";
         if (!compatibilityMode)
@@ -480,7 +486,20 @@ export async function importBook(
             return await importOpfs(file, signal, id, metadata);
           } catch (error) {
             signal.throwIfAborted();
-            if (!isOpfsUnavailableError(error) && hasOpfsWritable())
+            if (
+              !(
+                error instanceof TypeError &&
+                /not enough arguments/i.test(error.message)
+              ) &&
+              ![
+                "UnknownError",
+                "NotSupportedError",
+                "InvalidStateError",
+              ].includes(getErrorName(error) ?? "") &&
+              typeof FileSystemFileHandle !== "undefined" &&
+              typeof FileSystemFileHandle.prototype.createWritable ===
+                "function"
+            )
               throw error;
           }
         // Some WebKit builds expose OPFS but cannot finish a writable stream.
@@ -504,19 +523,41 @@ export async function importBook(
           };
           signal.throwIfAborted();
           stage = "Saving to library";
-          const tx = db.transaction(["books", "files"], "readwrite");
-          await Promise.all([
-            tx
-              .objectStore("files")
-              .put(file.slice(0, file.size, file.type), id),
-            tx.objectStore("books").put(book),
-            tx.done,
-          ]);
+          const store = async (
+            data: Blob | ArrayBuffer,
+            thumbnail: Blob | ArrayBuffer,
+          ) => {
+            signal.throwIfAborted();
+            const tx = db.transaction(["books", "files"], "readwrite");
+            await Promise.all([
+              tx.objectStore("files").put(data, id),
+              tx.objectStore("books").put({ ...book, cover: thumbnail }),
+              tx.done,
+            ]);
+          };
+          try {
+            await store(file.slice(), book.cover);
+          } catch (error) {
+            // Private WebKit storage can reject Blob values even when IndexedDB works.
+            if (
+              !(error instanceof Error) ||
+              !/preparing Blob\/File data|BlobURLs are not yet supported/i.test(
+                error.message,
+              )
+            )
+              throw error;
+            signal.throwIfAborted();
+            await store(
+              await file.arrayBuffer(),
+              await book.cover.arrayBuffer(),
+            );
+          }
           return book;
         } finally {
           await comic.close();
         }
       },
+      signal,
     );
   } catch (error) {
     signal.throwIfAborted();
@@ -542,7 +583,7 @@ async function importOpfs(
   const [db, dir] = await Promise.all([getDB(), getBooksDir()]);
   signal.throwIfAborted();
 
-  const existing = await db.get(BOOKS_STORE, id);
+  const existing = await storedBook(db, id);
   if (existing !== undefined && (await hasOpfsFile(dir, id))) {
     return existing;
   }
@@ -593,7 +634,7 @@ async function importOpfs(
       let movedNew = false;
       let committed = false;
       try {
-        const current = await db.get(BOOKS_STORE, id);
+        const current = await storedBook(db, id);
         if (current !== undefined) {
           if (!(await hasOpfsFile(dir, id))) {
             await commitTempFile(dir, tempHandle, tempName, id, signal);
@@ -703,16 +744,9 @@ export async function removeBook(id: string): Promise<void> {
     tx.objectStore("files").delete(id),
     tx.done,
   ]);
-  let dir: OpfsDirectoryHandle;
+  if (!navigator.storage?.getDirectory) return;
   try {
-    dir = await getBooksDir();
-  } catch (err) {
-    if (isOpfsUnavailableError(err)) {
-      return;
-    }
-    throw err;
-  }
-  try {
+    const dir = await getBooksDir();
     await dir.removeEntry(id);
   } catch (err) {
     if (!isNotFoundError(err)) {

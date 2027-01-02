@@ -53,12 +53,12 @@ try {
     }, image);
     await b.click("#scan");
   } else {
-    await a.locator("#setup summary").click();
+    await a.locator("#setup details:not(#pair-scope) summary").click();
     await a.click("#create-code");
     await a.locator("#short-code").waitFor();
     const code = await a.innerText("#short-code");
     assert.match(code, /^[0-9]{6}$/);
-    await b.locator("#setup summary").click();
+    await b.locator("#setup details:not(#pair-scope) summary").click();
     await b.fill("#code", code);
     await b.click("#join");
   }
@@ -68,7 +68,11 @@ try {
       const state = document.querySelector("#state");
       new MutationObserver(() => {
         window.transferStatuses.push(state.textContent);
-      }).observe(state, { childList: true, characterData: true, subtree: true });
+      }).observe(state, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
     });
     await b.evaluate((failure) => {
       if (failure === "wrapped-file") {
@@ -111,73 +115,97 @@ try {
     assert.equal(await a.innerText("#state"), await b.innerText("#state"));
     console.log("Match");
     await both((p) => p.click("#approve"));
-    if (process.env.IMPORT_READ_FAILURE) {
-      await b.waitForFunction(
-        () =>
-          document.querySelector("article:nth-child(2)") ||
-          document.querySelector("#state").innerText.includes("Reading file"),
-      );
-      assert.doesNotMatch(
-        await b.innerText("#state"),
-        /Reading file — The I\/O read operation failed/,
-      );
-      const statuses = await a.waitForFunction(() =>
-        window.transferStatuses.some((status) => status.startsWith("Sent Solid"))
-          ? window.transferStatuses
-          : null,
-      );
-      assert.ok(
-        (await statuses.jsonValue()).some((status) =>
-          status.startsWith("Waiting for the other device to import Solid"),
-        ),
-      );
-    }
-    await both((p) => p.waitForSelector("article:nth-child(2)"));
-    console.log("Both directions PASS");
-    await both((p) => p.click("#dismiss"));
-    await a
-      .locator("article")
-      .filter({ hasText: "CBR" })
-      .locator("button")
-      .first()
-      .click();
-    if (guided) {
-      await a.click("#guide");
-      await a.getByText("Panel 1 / 4", { exact: true }).waitFor();
-      for (const n of [2, 3, 4]) {
-        await a.click("#next");
-        await a.getByText(`Panel ${n} / 4`, { exact: true }).waitFor();
+    await both((p) => p.waitForSelector("#pair-start-sync"));
+    await a.click("#pair-start-sync");
+    if (process.env.CANCEL_PAIR) {
+      await b.click("#pair-later");
+      await both((p) => p.reload());
+      await both(async (p) => {
+        await p.locator("article").waitFor();
+        assert.equal(await p.locator("article").count(), 1);
         assert.equal(
-          await a.locator("#page-count").textContent(),
-          "Page 1 / 3",
+          await p.evaluate(() => localStorage.getItem("folio-pair")),
+          null,
+        );
+      });
+      console.log("Cancel before copying leaves both devices unpaired PASS");
+    } else {
+      await b.click("#pair-start-sync");
+      if (process.env.IMPORT_READ_FAILURE) {
+        await b.waitForFunction(
+          () =>
+            document.querySelector("article:nth-child(2)") ||
+            document.querySelector("#state").innerText.includes("Reading file"),
+        );
+        assert.doesNotMatch(
+          await b.innerText("#state"),
+          /Reading file — The I\/O read operation failed/,
+        );
+        const statuses = await a.waitForFunction(() =>
+          window.transferStatuses.some((status) =>
+            status.startsWith("Sent Solid"),
+          )
+            ? window.transferStatuses
+            : null,
+        );
+        assert.ok(
+          (await statuses.jsonValue()).some((status) =>
+            status.startsWith("Waiting for the other device to import Solid"),
+          ),
         );
       }
-      assert.match(await b.locator("#shelf").innerText(), /CBR · 1 \/ 3/);
+      await both((p) => p.waitForSelector("article:nth-child(2)"));
+      console.log("Both directions PASS");
+      await both((p) => p.click("#dismiss"));
+      await a
+        .locator("article")
+        .filter({ hasText: "CBR" })
+        .locator("button")
+        .first()
+        .click();
+      if (guided) {
+        await a.click("#mode-panels");
+        await a.getByText("Panel 1 / 4", { exact: true }).waitFor();
+        for (const n of [2, 3, 4]) {
+          await a.click("#next");
+          await a.getByText(`Panel ${n} / 4`, { exact: true }).waitFor();
+          assert.equal(
+            await a.locator("#page-count").textContent(),
+            "Page 1 / 3",
+          );
+        }
+        assert.match(
+          await b.locator("#shelf").innerText(),
+          /Page 1 of 3 · CBR/,
+        );
+      }
+      await a.click("#next");
+      await a.waitForSelector('img[alt="Page 2"]');
+      await a.click("#back");
+      await a.waitForTimeout(2600);
+      await both((p) => p.reload());
+      await both((p) =>
+        p.waitForFunction(
+          () =>
+            document
+              .querySelector("#connection")
+              .innerText.includes("Connected"),
+          null,
+          { timeout: 65000 },
+        ),
+      );
+      await a.setInputFiles(
+        "#files",
+        guided ? ".test-data/guided/Frames.pdf" : ".test-data/Flight.pdf",
+      );
+      await b.waitForSelector("article:nth-child(3)");
+      assert.equal(await b.locator("article").count(), 3);
+      console.log("Automatic reconnect and new file PASS");
+      await a.close();
+      await b.reload();
+      await b.getByText("Page 2 of 3 · CBR").waitFor();
+      console.log("Progress after sender closed PASS");
     }
-    await a.click("#next");
-    await a.waitForSelector('img[alt="Page 2"]');
-    await a.click("#back");
-    await a.waitForTimeout(2600);
-    await both((p) => p.reload());
-    await both((p) =>
-      p.waitForFunction(
-        () =>
-          document.querySelector("#connection").innerText.includes("Connected"),
-        null,
-        { timeout: 65000 },
-      ),
-    );
-    await a.setInputFiles(
-      "#files",
-      guided ? ".test-data/guided/Frames.pdf" : ".test-data/Flight.pdf",
-    );
-    await b.waitForSelector("article:nth-child(3)");
-    assert.equal(await b.locator("article").count(), 3);
-    console.log("Automatic reconnect and new file PASS");
-    await a.close();
-    await b.reload();
-    await b.getByText("CBR · 2 / 3").waitFor();
-    console.log("Progress after sender closed PASS");
   } finally {
     for (const p of [a, b])
       if (!p.isClosed())

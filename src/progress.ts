@@ -3,6 +3,7 @@ import { listBooks, saveBook, type Book } from "./storage";
 import { mailbox, digest } from "./mailbox";
 
 let update: () => Promise<void>, open: () => Book | undefined;
+const deferred = new Map<string, number>();
 let syncing = false,
   again = false,
   timer = 0;
@@ -72,17 +73,20 @@ export async function syncPages() {
             pending = true;
             continue;
           }
-          if (
-            !localChanged ||
-            !confirm(
-              book.title +
-                " — Reading progress differs. OK keeps this device’s page " +
-                (book.index + 1) +
-                ". Cancel uses the other device’s page " +
-                (index + 1) +
-                ".",
-            )
-          ) {
+          if (localChanged && deferred.get(key) === remote.rev) {
+            pending = true;
+            continue;
+          }
+          const choice = localChanged
+            ? await choosePage(book, index)
+            : "remote";
+          if (paired() !== secret) return;
+          if (choice === "later") {
+            deferred.set(key, remote.rev);
+            pending = true;
+            continue;
+          }
+          if (choice === "remote") {
             final = index;
             await saveBook({ ...book, index, updated: Date.now() });
             changed = true;
@@ -94,11 +98,14 @@ export async function syncPages() {
           ).rev;
         }
       }
+      deferred.delete(key);
       localStorage.setItem(key, JSON.stringify({ index: final, rev }));
     }
     label(
       pending
-        ? "Progress pending · Return to library to reconcile"
+        ? deferred.size
+          ? "Progress paused · Reload to review saved pages"
+          : "Progress pending · Return to the library to review"
         : "Progress synced",
     );
   } catch {
@@ -111,4 +118,36 @@ export async function syncPages() {
       schedule();
     }
   }
+}
+
+function choosePage(book: Book, remote: number) {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-labelledby", "progress-title");
+  const title = document.createElement("h2");
+  title.id = "progress-title";
+  title.textContent = "Choose a page for " + book.title;
+  const detail = document.createElement("p");
+  detail.textContent =
+    "Your devices saved different pages. Your choice will sync to both.";
+  const form = document.createElement("form");
+  form.method = "dialog";
+  for (const [value, label] of [
+    ["later", "Decide later"],
+    ["remote", "Use page " + (remote + 1) + " from the other device"],
+    ["local", "Keep page " + (book.index + 1) + " on this device"],
+  ]) {
+    const button = document.createElement("button");
+    button.value = value;
+    button.textContent = label;
+    form.append(button);
+  }
+  dialog.append(title, detail, form);
+  document.body.append(dialog);
+  return new Promise<string>((resolve) => {
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(dialog.returnValue || "later");
+    };
+    dialog.showModal();
+  });
 }

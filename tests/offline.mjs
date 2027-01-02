@@ -160,7 +160,7 @@ try {
         if (name === "Solid" && !offline)
           await page.screenshot({ path: dir + "/reader.png" });
         await page.click("#plus");
-        assert.equal(await page.innerText("#fit"), "150%");
+        assert.match(await page.locator("#stage").getAttribute("aria-label"), /150 percent/);
         await page.click("#next");
         await page.waitForFunction(
           (n) => document.querySelector("#page").alt === "Page " + n,
@@ -179,9 +179,9 @@ try {
     assert.equal(await page.locator("article").count(), names.length);
     assert.match(
       await page.locator("article").filter({ hasText: "Orbit" }).innerText(),
-      /3 \/ 3/,
+      /Finished · 3 pages/,
     );
-    await page.locator("article").first().getByLabel("Remove book").click();
+    await page.locator("article").first().getByLabel(/^Remove /).click();
     await page.click("#ok");
     await page.waitForFunction(
       (n) => document.querySelectorAll("article").length === n,

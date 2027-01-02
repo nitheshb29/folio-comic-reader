@@ -1,6 +1,3 @@
-import { openCbr } from "./format-cbr";
-import { openCbz } from "./format-cbz";
-import { openPdf } from "./format-pdf";
 import {
   ComicFormatError,
   detectComicFormat,
@@ -27,10 +24,10 @@ export async function openComic(file: File): Promise<ComicSource> {
   const format = await detectComicFormat(file);
   switch (format) {
     case "cbz":
-      return await openCbz(file);
+      return (await import("./format-cbz")).openCbz(file);
     case "cbr":
-      return await openCbr(file);
+      return (await import("./format-cbr")).openCbr(file);
     case "pdf":
-      return await openPdf(file);
+      return (await import("./format-pdf")).openPdf(file);
   }
 }

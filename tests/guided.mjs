@@ -169,11 +169,11 @@ if (existsSync(rar)) {
   formats.push("CBR");
 } else console.log("Skipping guided CBR: set RAR to rar executable");
 
-const url = process.env.TEST_URL || "http://127.0.0.1:4283/sync?compat=1";
+const url = process.env.TEST_URL || "http://127.0.0.1:4286/sync?compat=1";
 const server = process.env.TEST_URL
   ? undefined
   : await preview({
-      preview: { port: 4283, host: "127.0.0.1", strictPort: true },
+      preview: { port: 4286, host: "127.0.0.1", strictPort: true },
     });
 try {
   const engine = process.env.WEBKIT ? webkit : chromium;
@@ -205,24 +205,59 @@ try {
     const book = (format) => tab.locator("article").filter({ hasText: format });
     const savedPage = (format, number) =>
       book(format)
-        .getByText(`${format} · ${number} / 3`, { exact: true })
+        .getByText(
+          number === 3
+            ? `Finished · 3 pages · ${format}`
+            : `Page ${number} of 3 · ${format}`,
+          { exact: true },
+        )
         .waitFor();
     const open = async (format, number) => {
       await book(format).locator("button").first().click();
       await tab.locator(`img[alt="Page ${number}"]`).waitFor();
-      await tab.locator("#guide:enabled").waitFor();
+      await tab.locator("#mode-panels:enabled").waitFor({ state: "attached" });
     };
     const step = (name) =>
-      tab.locator("#panel-count").getByText(name, { exact: true }).waitFor();
+      tab.locator("#panel-count").getByText(name, { exact: true }).waitFor({ state: "attached" });
     const panel = (n) => step(`Panel ${n} / 4`);
+    async function clickReaderControl(selector) {
+      if (await tab.locator("#reader footer").isHidden())
+        await tab.locator("#stage").press("Enter");
+      await tab.locator(selector).click();
+    }
     async function checkToolbar() {
+      if (await tab.locator("#reader footer").isHidden()) await tab.locator("#stage").press("Enter");
+      if (await tab.locator("#reader-scrub").isVisible()) {
+        const bounds = await tab.locator("#reader-footer button:visible").evaluateAll(
+          (buttons) => buttons.map((button) => {
+            const { left, right, top, bottom, width, height } = button.getBoundingClientRect();
+            return { id: button.id, left, right, top, bottom, width, height };
+          }),
+        );
+        assert.deepEqual(bounds.map(({ id }) => id).sort(), ["fit", "minus", "mode-page", "mode-panels", "next", "page-picker", "plus", "prev"]);
+        for (const bound of bounds) {
+          assert.ok(bound.width >= 44 && bound.height >= 44);
+          assert.ok(bound.left >= 0 && bound.right <= tab.viewportSize().width);
+        }
+        const position = bounds.find(({ id }) => id === "page-picker");
+        const turns = bounds.filter(({ id }) => id === "prev" || id === "next");
+        assert.ok(Math.min(...turns.map(({ right }) => right)) <= position.left);
+        assert.ok(position.right <= Math.max(...turns.map(({ left }) => left)));
+        const mode = bounds.find(({ id }) => id === "mode-page");
+        const zoom = bounds.find(({ id }) => id === "fit");
+        const slider = await tab.locator("#reader-scrub").boundingBox();
+        assert.ok(position.bottom <= slider.y);
+        assert.ok(turns.every(({ bottom }) => Math.abs(bottom - slider.y - slider.height) < 1));
+        assert.ok(slider.y + slider.height < mode.top && slider.y + slider.height < zoom.top);
+        return;
+      }
       const layout = await tab.locator("#reader").evaluate((reader) => {
         const box = (id) => reader.querySelector(id).getBoundingClientRect();
         const [heading, back, direction, mode, position, turns, zoom] = [
           "#reader-heading",
           "#back",
           "#direction",
-          "#guide",
+          "#mode-panels",
           "#reading-position",
           "#turn-controls",
           "#zoom-controls",
@@ -304,6 +339,13 @@ try {
         }),
       );
     }
+    async function checkFill() {
+      assert.ok(await tab.locator("#stage").evaluate((stage) => {
+        const frame = stage.querySelector("#frame").getBoundingClientRect();
+        return frame.width >= stage.clientWidth - 1 &&
+          frame.height >= stage.clientHeight - 1;
+      }));
+    }
     async function swipe(dx, dy = 0, pinch = false, spread = 0) {
       await tab.locator("#stage").evaluate(
         (target, { dx, dy, pinch, spread }) => {
@@ -343,14 +385,20 @@ try {
     await tab.emulateMedia({ reducedMotion: "reduce" });
     await open("CBZ", 1);
     const pageNumber = (number) =>
-      tab.getByText(`Page ${number} / 3`, { exact: true }).waitFor();
+      tab.locator(`#page[alt="Page ${number}"]`).waitFor();
     await swipe(-110);
     await pageNumber(2);
-    await tab.click("#plus");
+    assert.equal(await tab.locator("#fit").textContent(), "Fill");
+    await clickReaderControl("#fit");
+    await checkFill();
+    assert.equal(await tab.locator("#fit").textContent(), "Fit");
+    await clickReaderControl("#fit");
+    assert.equal(await tab.locator("#fit").textContent(), "Fill");
+    await clickReaderControl("#plus");
     await swipe(-110);
     await tab.locator('#next[aria-disabled="false"]').waitFor();
     assert.equal(await tab.locator("#page-count").textContent(), "Page 2 / 3");
-    await tab.click("#fit");
+    await clickReaderControl("#fit");
     await swipe(-110, 0, true);
     await tab.locator('#next[aria-disabled="false"]').waitFor();
     assert.equal(await tab.locator("#page-count").textContent(), "Page 2 / 3");
@@ -362,30 +410,44 @@ try {
 
     for (const format of formats) {
       await open(format, 1);
-      await tab.click("#guide");
+      await clickReaderControl("#mode-panels");
       await panel(1);
       assert.equal(
         await tab.locator("#stage").getAttribute("data-panel-source"),
         "gutters",
       );
       await checkFrame(1);
-      if (format === "CBZ")
+      if (format === "CBZ") {
         await tab.screenshot({ path: `${dir}/narrow-panel.png` });
+        await tab.locator("#stage").click();
+        await tab.locator("#reader[data-bars-hidden] > #zoom-controls").waitFor();
+        await tab.locator("#mode-panels").waitFor({ state: "hidden" });
+        await tab.click("#plus");
+        assert.match(await tab.locator("#stage").getAttribute("aria-label"), /150 percent/);
+        await tab.click("#fit");
+        assert.equal(await tab.locator("#fit").textContent(), "Fill");
+        await tab.click("#fit");
+        await checkFill();
+        assert.equal(await tab.locator("#stage").evaluate((stage) => stage.scrollLeft), 0);
+        assert.equal(await tab.locator("#fit").textContent(), "Fit");
+        await tab.click("#fit");
+        assert.equal(await tab.locator("#fit").textContent(), "Fill");
+        await tab.locator("#stage").click();
+        await tab.locator("#reader-footer > #zoom-controls").waitFor();
+        const stage = tab.locator("#stage");
+        await stage.click({ position: { x: 310, y: 100 } });
+        await panel(2);
+        await pageNumber(1);
+        await stage.click({ position: { x: 10, y: 100 } });
+        await panel(1);
+      }
       await tab.keyboard.press("ArrowRight");
       await panel(2);
       await checkFrame(2);
       if (format === "CBZ") {
         await checkToolbar();
-        const [prev, next] = await Promise.all([
-          tab.locator("#prev").boundingBox(),
-          tab.locator("#next").boundingBox(),
-        ]);
-        assert.ok(
-          Math.abs(prev.x + prev.width - next.x) <= 1,
-          "Turn buttons must be adjacent",
-        );
-        await tab.click("#plus");
-        assert.equal(await tab.locator("#fit").textContent(), "150%");
+        await clickReaderControl("#plus");
+        assert.match(await tab.locator("#stage").getAttribute("aria-label"), /150 percent/);
         const initialY = await tab
           .locator("#stage")
           .evaluate((stage) => stage.scrollTop);
@@ -396,7 +458,7 @@ try {
         );
         await swipe(-110);
         await panel(2);
-        await tab.click("#minus");
+        await clickReaderControl("#minus");
         await checkFrame(2);
         const viewportScale = await tab.evaluate(
           () => window.visualViewport.scale,
@@ -412,10 +474,10 @@ try {
           viewportScale,
         );
         await panel(2);
-        await tab.click("#fit");
-        await tab.click("#guide");
+        await clickReaderControl("#fit");
+        await clickReaderControl("#mode-page");
         await checkFullPage();
-        await tab.click("#guide");
+        await clickReaderControl("#mode-panels");
         await panel(2);
         await checkFrame(2);
       }
@@ -425,7 +487,7 @@ try {
           .evaluate((image) => getComputedStyle(image).transitionDuration),
         "0s",
       );
-      await tab.click("#direction");
+      await clickReaderControl("#direction");
       await panel(1);
       await checkFrame(2);
       await swipe(-110, 220);
@@ -440,13 +502,14 @@ try {
       await panel(4);
       await checkFrame(3);
       await tab.keyboard.press("Escape");
-      await tab.getByRole("button", { name: "Guided", exact: true }).waitFor();
+      await tab
+        .locator('#mode-page[aria-pressed="true"]').waitFor({ state: "attached" });
       await checkFullPage();
       await tab.click("#back");
       await savedPage(format, 1);
       await open(format, 1);
-      assert.equal(await tab.innerText("#direction"), "Right to left");
-      await tab.click("#guide");
+      assert.equal(await tab.locator("#direction").getAttribute("aria-label"), "Right to left. Switch to left to right");
+      await clickReaderControl("#mode-panels");
       await panel(1);
 
       await tab.emulateMedia({ reducedMotion: "no-preference" });
@@ -463,7 +526,7 @@ try {
       await tab.click("#next");
       await panel(4);
       await tab.click("#next");
-      await step("No clear panels");
+      await step("No clear panels · full page");
       assert.equal(await tab.locator("#page").getAttribute("alt"), "Page 2");
       await checkFullPage();
       if (format === "CBZ")
@@ -522,11 +585,11 @@ try {
     await tab.emulateMedia({ reducedMotion: "reduce" });
     for (const format of formats) {
       await open(format, 3);
-      await tab.click("#guide");
+      await clickReaderControl("#mode-panels");
       await panel(1);
       await checkFrame(2);
       await tab.click("#prev");
-      await step("No clear panels");
+      await step("No clear panels · full page");
       assert.equal(await tab.locator("#page").getAttribute("alt"), "Page 2");
       await tab.click("#back");
       await savedPage(format, 2);
@@ -535,6 +598,7 @@ try {
     await tab.setViewportSize({ width: 1280, height: 800 });
     await open("CBZ", 2);
     await checkToolbar();
+    await clickReaderControl("#mode-page");
     await tab.keyboard.press("ArrowLeft");
     await pageNumber(3);
     await tab.keyboard.press("ArrowRight");
@@ -542,7 +606,7 @@ try {
     await tab.click("#direction");
     await tab.keyboard.press("ArrowLeft");
     await pageNumber(1);
-    await tab.click("#guide");
+    await clickReaderControl("#mode-panels");
     await panel(1);
     await tab.keyboard.press("ArrowRight");
     await panel(2);

@@ -6,7 +6,8 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#faf9f6" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf9f6" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14131c" />
     <title>Folio · Comic reader</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/mark.svg" />
@@ -15,7 +16,7 @@
   <body>
     <main id="library">
       <header>
-        <strong><img src="/mark.svg" width="34" alt="" />Folio</strong>
+        <strong><img src="/mark.svg" width="34" alt="Folio" /><span aria-hidden="true">Folio</span></strong>
         <div class="row">
           <button id="drive-open" aria-haspopup="dialog">Drive</button>
           <button id="sync">Pair devices</button
@@ -31,7 +32,34 @@
             <i data-lucide="plus"></i>Import comics
           </button>
         </div>
+        <div id="library-status">
+          <p id="offline" role="status" aria-live="polite"></p>
+          <p id="progressState" role="status" aria-live="polite"></p>
+        </div>
         <input type="file" hidden multiple id="files" />
+        <div id="continue-reading" role="region" aria-labelledby="continue-label" hidden>
+          <img id="continue-cover" alt="" />
+          <div id="continue-meta">
+            <span id="continue-label">Continue reading</span>
+            <h2 id="continue-title"></h2>
+            <p id="continue-position"></p>
+          </div>
+          <button class="primary" id="continue-button"></button>
+        </div>
+        <div id="shelf-controls" hidden>
+          <input
+            type="search"
+            id="search"
+            placeholder="Search library"
+            aria-label="Search library"
+            autocomplete="off"
+          />
+          <select id="sort" aria-label="Sort library">
+            <option value="recent">Recent</option>
+            <option value="title">Title</option>
+            <option value="progress">Progress</option>
+          </select>
+        </div>
         <div id="empty" hidden>
           <img src="/orbit.svg" alt="" />
           <h2>Bring your own comics</h2>
@@ -42,32 +70,50 @@
           <small>CBZ &nbsp; / &nbsp; CBR &nbsp; / &nbsp; PDF</small>
         </div>
         <p id="connection" role="status" hidden></p>
+        <div id="no-matches" hidden>
+          <p>No comics match your search.</p>
+          <button id="clear-search">Clear search</button>
+        </div>
         <div id="shelf"></div>
-        <p id="progressState"></p>
-        <p id="offline"></p>
         <small id="build"></small>
       </section>
     </main>
     <div id="reader" hidden>
       <nav id="reader-heading" aria-label="Reader">
-        <button id="back" aria-label="Back to library">
+        <button id="back" title="Back to library" aria-label="Back to library">
           <i data-lucide="arrow-left"></i><span>Library</span>
         </button>
-        <b id="title"></b>
-        <button id="direction">Left to right</button>
+        <h1 id="title"><button id="book-info" aria-haspopup="dialog"></button></h1>
+        <button id="direction" aria-keyshortcuts="D" aria-label="Left to right. Switch to right to left"><span id="direction-label">Left to right</span></button>
+        <button id="reader-help" title="Reader help and shortcuts" aria-label="Reader help and shortcuts" aria-haspopup="dialog">
+          <i data-lucide="circle-help"></i>
+        </button>
       </nav>
-      <div id="stage">
-        <div id="frame"><img id="page" alt="" draggable="false" /></div>
+      <div id="stage" tabindex="0" role="region" aria-label="Comic page view">
+        <div id="frame">
+          <img id="page" alt="" draggable="false" />
+        </div>
+        <div id="page-loading" role="status" aria-live="polite" hidden>Loading page…</div>
       </div>
+      <div id="end-of-book" role="status" hidden>
+        <span>You reached the last page.</span>
+        <button id="end-back">Back to library</button>
+      </div>
+      <div id="reader-status" class="sr-only" role="status" aria-live="polite"></div>
+      <div id="panel-status-sr" class="sr-only" role="status" aria-live="polite"></div>
       <footer aria-label="Reading controls">
         <div id="reader-footer">
           <div id="view-controls">
-            <button id="guide">Guided</button>
+            <div id="mode-toggle" role="group" aria-label="Reading mode">
+              <button id="mode-page" aria-keyshortcuts="P" title="Switch reading mode (P)" aria-pressed="true">Page</button>
+              <button id="mode-panels" aria-keyshortcuts="P" title="Switch reading mode (P)" aria-pressed="false">Panels</button>
+            </div>
             <div id="reading-position">
-              <button id="page-picker" aria-haspopup="dialog">
+              <button id="page-picker" aria-haspopup="dialog" title="Go to page (G)">
                 <span id="page-count" dir="ltr" aria-live="polite"></span
-                ><i data-lucide="chevron-down"></i>
+                ><span id="page-count-compact" aria-live="polite"></span><i data-lucide="chevron-down"></i>
               </button>
+              <input id="reader-scrub" type="range" min="1" value="1" aria-label="Go to page" />
               <span id="panel-count" role="status" hidden></span>
             </div>
           </div>
@@ -83,17 +129,18 @@
             <button id="minus" aria-label="Zoom out">
               <i data-lucide="minus"></i>
             </button>
-            <button id="fit" aria-label="Fit to view">Fit</button>
+            <button id="fit" aria-label="Fill reading area">Fill</button>
             <button id="plus" aria-label="Zoom in">
               <i data-lucide="plus"></i>
             </button>
           </div>
         </div>
+        <small id="resume-hint" hidden>Panels resume at the start of the saved page.</small>
       </footer>
     </div>
-    <dialog>
+    <dialog id="confirm" aria-labelledby="heading" aria-describedby="message">
       <h2 id="heading"></h2>
-      <p id="message"></p>
+      <div id="message"></div>
       <div class="row">
         <button id="cancel">Cancel</button
         ><button class="primary" id="ok">OK</button>
@@ -128,27 +175,21 @@
         </div>
       </form>
     </dialog>
-    <dialog id="pair">
+    <dialog id="pair" aria-labelledby="pair-title">
       <div class="row">
-        <h2>Device sync</h2>
+        <h2 id="pair-title">Device sync</h2>
         <button id="dismiss" aria-label="Close sync">✕</button>
       </div>
       <p id="state" role="status"></p>
-      <p id="pair-network-help" hidden>
-        Allow Nearby devices in Android settings to copy comics over your local network.
-      </p>
       <div id="setup">
         <p>
-          Pair your own devices to copy all comics both ways. Keep Folio open on
-          both devices during transfers. Encrypted reading positions sync
-          through Cloudflare.
+          Copy missing comics both ways and sync reading progress. Books stay
+          available offline. Review the titles on each device before copying.
         </p>
-        <button class="primary" id="host">Show pairing QR</button>
-        <button id="scan">Scan QR</button>
-        <video hidden playsinline muted id="camera"></video>
+        <details id="pair-scope"><summary>Review local comics</summary><ul></ul></details>
         <details>
-          <summary>Use a six-digit code</summary>
-          <button id="create-code">Show six-digit code</button>
+          <summary>Use a six-digit code in a browser</summary>
+          <button class="primary" id="create-code">Show six-digit code</button>
           <input
             id="code"
             inputmode="numeric"
@@ -158,10 +199,13 @@
             aria-label="Pairing code"
           /><button id="join">Connect</button>
         </details>
+        <button id="host">Show QR code</button>
+        <button id="scan">Scan QR code</button>
+        <video hidden playsinline muted id="camera"></video>
+        <p id="pair-note">Keep Folio open on both devices. In a browser, use six digits or scan a QR code. For two native apps, use the code shown in the Windows or mobile app.</p>
       </div>
       <div id="invite" hidden>
         <canvas id="qr"></canvas>
-        <button id="copy" hidden>Copy pairing code</button>
         <strong id="short-code" hidden></strong>
         <p id="invite-help"></p>
       </div>
@@ -169,8 +213,11 @@
       <button hidden id="retry">Reconnect</button
       ><button hidden id="unlink">Unpair</button>
     </dialog>
-    <div role="status" hidden id="notice">
-      <span></span><button id="stop">Cancel</button>
+    <div role="status" aria-live="polite" hidden id="notice">
+      <span></span>
+      <button id="notice-action" hidden></button>
+      <button id="stop" hidden>Cancel</button>
+      <button id="dismiss-notice" aria-label="Dismiss notification" hidden>✕</button>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
